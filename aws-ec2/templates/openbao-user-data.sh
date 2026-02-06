@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+export ACTIONS_QUEUE_URL="${actions_queue_url}"
+export AGENT_URL="${agent_url}"
+export API_ENDPOINT="${api_endpoint}"
+export API_INSECURE_TLS_NONE="${api_insecure_tls_none}"
+export API_INSECURE_TLS_SKIP_VERIFY="${api_insecure_tls_skip_verify}"
+export AWS_REGION="${region}"
+export HOME=/root
+export KMS_SEAL_KEY_ARN="${kms_seal_key_arn}"
+export OPENBAO_CA_CERT_PEM="${openbao_ca_cert_pem}"
+export OPENBAO_CA_PRIVATE_KEY_PEM="${openbao_ca_private_key_pem}"
+export OPENBAO_DNS_NAME="${openbao_dns_name}"
+export OPENBAO_INSTANCE_ROLE_ARN="${openbao_instance_role_arn}"
+export OPENBAO_RECOVERY_SHARES="${openbao_recovery_shares}"
+export OPENBAO_RECOVERY_THRESHOLD="${openbao_recovery_threshold}"
+export OPENBAO_VERSION="${openbao_version_install}"
+export SNAPSHOTS_BUCKET_NAME="${snapshots_bucket_name}"
+export STACK_ID="${stack_id}"
+export STACK_ID_SHORT="${stack_id_short}"
+export STATE_BUCKET_NAME="${state_bucket_name}"
+export TAILSCALE_AUTH_KEY="${tailscale_auth_key}"
+export TAILSCALE_INSTALL="${insecure_install_tailscale}"
+
+stackforger-bootstrap

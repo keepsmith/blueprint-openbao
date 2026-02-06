@@ -1,0 +1,49 @@
+#cloud-config
+package_update: true
+package_upgrade: false
+packages:
+- haproxy
+- snapd
+
+write_files:
+- path: /etc/haproxy/haproxy.cfg
+  permissions: "0644"
+  content: |
+    global
+        log /dev/log local0
+        log /dev/log local1 notice
+        chroot /var/lib/haproxy
+        stats socket /run/haproxy/admin.sock mode 660 level admin
+        stats timeout 30s
+        user haproxy
+        group haproxy
+        daemon
+
+    defaults
+        log     global
+        mode    tcp
+        option  tcplog
+        option  dontlognull
+        timeout connect 5000
+        timeout client  50000
+        timeout server  50000
+
+    resolvers aws
+        nameserver vpc 169.254.169.253:53
+        resolve_retries 3
+        timeout resolve 1s
+        timeout retry 1s
+        hold valid 10s
+
+    frontend openbao_frontend
+        bind *:8200
+        default_backend openbao_backend
+
+    backend openbao_backend
+        server nlb ${openbao_dns_name}:8200 check resolvers aws init-addr none
+
+runcmd:
+- [ snap, install, amazon-ssm-agent, --classic ]
+- [ snap, start, amazon-ssm-agent ]
+- [ systemctl, restart, haproxy ]
+- [ systemctl, enable, haproxy ]

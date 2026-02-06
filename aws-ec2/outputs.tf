@@ -1,0 +1,19 @@
+output "bastion_ui_url" {
+  description = "Public UI URL of bastion host (when insecure_deploy_bastion is enabled)"
+  value       = var.insecure_deploy_bastion ? "https://${aws_instance.bastion[0].public_dns}:8200/ui/" : null
+}
+
+output "bastion_public_ip" {
+  description = "Public IP of bastion host (when insecure_deploy_bastion is enabled)"
+  value       = var.insecure_deploy_bastion ? aws_instance.bastion[0].public_ip : null
+}
+
+output "openbao_dns_name" {
+  description = "DNS name of the OpenBao NLB"
+  value       = aws_lb.openbao.dns_name
+}
+
+output "aws_actions_queue_url" {
+  description = "AWS SQS URL for the actions queue"
+  value       = aws_sqs_queue.actions.url
+}
