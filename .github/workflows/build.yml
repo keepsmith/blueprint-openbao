@@ -1,0 +1,38 @@
+name: Build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: ${{ matrix.module }}
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - aws-ec2
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: jdx/mise-action@v3
+        with:
+          install: true
+
+      - name: tofu fmt
+        run: tofu fmt -check -diff
+        working-directory: ${{ matrix.module }}
+
+      - name: tofu init
+        run: tofu init -backend=false
+        working-directory: ${{ matrix.module }}
+
+      - name: tofu validate
+        run: tofu validate
+        working-directory: ${{ matrix.module }}
