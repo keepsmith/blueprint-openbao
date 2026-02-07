@@ -77,6 +77,12 @@ variable "agent_url" {
   default     = "https://stackforger-downloads-development.s3.amazonaws.com/agent/stackforger-agent-linux-amd64-latest"
 }
 
+variable "bootstrap_url" {
+  type        = string
+  description = "URL from which to download the bootstrap binary"
+  default     = "https://stackforger-downloads-development.s3.amazonaws.com/bootstrap/stackforger-bootstrap-linux-amd64-latest"
+}
+
 variable "api_endpoint" {
   type        = string
   description = "API endpoint, e.g. api.stackforger.com:443"

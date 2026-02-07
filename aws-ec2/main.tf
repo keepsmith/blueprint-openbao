@@ -214,7 +214,7 @@ resource "aws_iam_role_policy" "openbao" {
           "secretsmanager:PutSecretValue",
           "secretsmanager:DescribeSecret",
         ]
-        Resource = "arn:aws:secretsmanager:${var.region}:*:secret:openbao-root-token-${local.stack_id_short}*"
+        Resource = "arn:aws:secretsmanager:${var.region}:*:secret:openbao-root-credentials-${local.stack_id_short}*"
       },
       {
         Sid      = "AWSAuthSetup"
@@ -253,15 +253,14 @@ resource "aws_launch_template" "openbao" {
   user_data = base64encode(templatefile(
     "${path.module}/templates/openbao-user-data.sh",
     {
-      agent_url                    = var.agent_url
-      insecure_install_tailscale   = var.insecure_install_tailscale
       actions_queue_url            = aws_sqs_queue.actions.url
-      kms_seal_key_arn             = aws_kms_key.openbao_seal.arn
+      agent_url                    = var.agent_url
       api_endpoint                 = var.api_endpoint
       api_insecure_tls_none        = var.api_insecure_tls_none
       api_insecure_tls_skip_verify = var.api_insecure_tls_skip_verify
-      snapshots_bucket_name        = var.snapshots_bucket_name
-      state_bucket_name            = var.state_bucket_name
+      bootstrap_url                = var.bootstrap_url
+      insecure_install_tailscale   = var.insecure_install_tailscale
+      kms_seal_key_arn             = aws_kms_key.openbao_seal.arn
       openbao_ca_cert_pem          = tls_self_signed_cert.openbao_ca.cert_pem
       openbao_ca_private_key_pem   = tls_self_signed_cert.openbao_ca.private_key_pem
       openbao_dns_name             = aws_lb.openbao.dns_name
@@ -270,8 +269,10 @@ resource "aws_launch_template" "openbao" {
       openbao_recovery_threshold   = var.openbao_recovery_threshold
       openbao_version_install      = var.openbao_version_install
       region                       = var.region
+      snapshots_bucket_name        = var.snapshots_bucket_name
       stack_id                     = var.stack_id
       stack_id_short               = local.stack_id_short
+      state_bucket_name            = var.state_bucket_name
       tailscale_auth_key           = var.insecure_tailscale_auth_key
     },
   ))
@@ -294,6 +295,9 @@ resource "aws_launch_template" "openbao" {
   }
 }
 
+# We don't use ELB health checks intentionally, to ensure that in normal
+# operation all requests are routed to the cluster leader. It may be possible to
+# change this after OpenBao redirect-to-leader implementation has stabilized.
 resource "aws_autoscaling_group" "openbao" {
   min_size         = var.openbao_asg_min_size
   max_size         = var.openbao_asg_max_size
@@ -335,7 +339,11 @@ resource "aws_lb_target_group" "openbao" {
     protocol = "HTTPS"
     port     = "8200"
     path     = "/v1/sys/health"
-    matcher  = "200,501" # 501: uninitialized
+    # Allow 501 responses, which are required to route traffic correctly during
+    # cluster initialization. Do not allow standby nodes to receive requests
+    # directly until OpenBao redirect-to-leader implementation (introduced in
+    # 2.5?) has stabilized.
+    matcher = "200,501"
   }
 }
 

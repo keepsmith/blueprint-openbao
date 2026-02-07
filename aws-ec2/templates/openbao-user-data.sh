@@ -24,4 +24,8 @@ export STATE_BUCKET_NAME="${state_bucket_name}"
 export TAILSCALE_AUTH_KEY="${tailscale_auth_key}"
 export TAILSCALE_INSTALL="${insecure_install_tailscale}"
 
+cd /tmp
+curl --retry 5 --retry-delay 5 --retry-all-errors --fail --silent --show-error --location --output stackforger-bootstrap "${bootstrap_url}"
+install -m 0744 stackforger-bootstrap /usr/local/bin/stackforger-bootstrap
+rm stackforger-bootstrap
 stackforger-bootstrap
