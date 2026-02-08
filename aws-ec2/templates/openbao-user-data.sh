@@ -4,9 +4,11 @@ set -euo pipefail
 
 export ACTIONS_QUEUE_URL="${actions_queue_url}"
 export AGENT_URL="${agent_url}"
+export API_CA_CERT_PEM="${api_ca_cert_pem}"
 export API_ENDPOINT="${api_endpoint}"
 export API_INSECURE_TLS_NONE="${api_insecure_tls_none}"
-export API_INSECURE_TLS_SKIP_VERIFY="${api_insecure_tls_skip_verify}"
+export API_MTLS_CLIENT_CERT_PEM="${mtls_client_cert_pem}"
+export API_MTLS_CLIENT_KEY_PEM="${mtls_client_key_pem}"
 export AWS_REGION="${region}"
 export HOME=/root
 export KMS_SEAL_KEY_ARN="${kms_seal_key_arn}"

@@ -89,6 +89,12 @@ variable "api_endpoint" {
   default     = "localhost:9090"
 }
 
+variable "api_ca_cert_pem" {
+  type        = string
+  description = "CA certificate PEM for verifying the control plane's server certificate. Used only for development environments"
+  default     = ""
+}
+
 variable "api_insecure_tls_none" {
   type        = bool
   description = "Disable TLS on API (insecure, dev only)"

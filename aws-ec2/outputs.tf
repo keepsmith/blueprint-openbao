@@ -17,3 +17,8 @@ output "aws_actions_queue_url" {
   description = "AWS SQS URL for the actions queue"
   value       = aws_sqs_queue.actions.url
 }
+
+output "mtls_ca_cert_pem" {
+  description = "mTLS client CA public certificate for registering with the control plane"
+  value       = tls_self_signed_cert.mtls_ca.cert_pem
+}
