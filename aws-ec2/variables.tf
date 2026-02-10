@@ -38,6 +38,18 @@ variable "openbao_asg_desired_capacity" {
   default     = 5
 }
 
+variable "openbao_internal_zone" {
+  type        = string
+  description = "Private DNS zone for the OpenBao cluster"
+  default     = "stackforger.internal"
+}
+
+variable "openbao_internal_hostname" {
+  type        = string
+  description = "Hostname for the OpenBao cluster within the internal zone"
+  default     = "vault"
+}
+
 variable "assume_customer_role" {
   type        = bool
   description = "Whether to assume a customer role"

@@ -14,7 +14,8 @@ provider "aws" {
 }
 
 locals {
-  stack_id_short = substr(var.stack_id, 0, 8)
+  stack_id_short        = substr(var.stack_id, 0, 8)
+  openbao_internal_fqdn = "${var.openbao_internal_hostname}.${var.openbao_internal_zone}"
 }
 
 data "aws_ami" "openbao" {
@@ -266,7 +267,7 @@ resource "aws_launch_template" "openbao" {
       kms_seal_key_arn             = aws_kms_key.openbao_seal.arn
       openbao_ca_cert_pem          = tls_self_signed_cert.openbao_ca.cert_pem
       openbao_ca_private_key_pem   = tls_self_signed_cert.openbao_ca.private_key_pem
-      openbao_dns_name             = aws_lb.openbao.dns_name
+      openbao_dns_name             = local.openbao_internal_fqdn
       openbao_instance_role_arn    = aws_iam_role.openbao.arn
       openbao_recovery_shares      = var.openbao_recovery_shares
       openbao_recovery_threshold   = var.openbao_recovery_threshold
@@ -364,6 +365,28 @@ resource "aws_lb_listener" "openbao" {
 resource "aws_autoscaling_attachment" "openbao" {
   autoscaling_group_name = aws_autoscaling_group.openbao.name
   lb_target_group_arn    = aws_lb_target_group.openbao.arn
+}
+
+# Internal DNS
+
+resource "aws_route53_zone" "internal" {
+  name = var.openbao_internal_zone
+
+  vpc {
+    vpc_id = aws_vpc.this.id
+  }
+}
+
+resource "aws_route53_record" "openbao" {
+  zone_id = aws_route53_zone.internal.zone_id
+  name    = local.openbao_internal_fqdn
+  type    = "A"
+
+  alias {
+    name                   = aws_lb.openbao.dns_name
+    zone_id                = aws_lb.openbao.zone_id
+    evaluate_target_health = true
+  }
 }
 
 # Bastion host to proxy traffic to internal NLB (insecure, dev only)

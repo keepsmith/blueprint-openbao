@@ -9,8 +9,8 @@ output "bastion_public_ip" {
 }
 
 output "openbao_dns_name" {
-  description = "DNS name of the OpenBao NLB"
-  value       = aws_lb.openbao.dns_name
+  description = "Internal DNS name of the OpenBao cluster"
+  value       = aws_route53_record.openbao.fqdn
 }
 
 output "aws_actions_queue_url" {
