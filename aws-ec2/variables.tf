@@ -9,6 +9,12 @@ variable "stack_id" {
   description = "The (short) ID of the stack"
 }
 
+variable "openbao_high_availability" {
+  type        = bool
+  description = "Deploy a high-availability cluster fronted by a load-balancer"
+  default     = false
+}
+
 variable "openbao_version_install" {
   type        = string
   description = "The version of OpenBao to install during the initial provisioning process"

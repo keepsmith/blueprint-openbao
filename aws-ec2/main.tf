@@ -303,6 +303,7 @@ resource "aws_launch_template" "openbao" {
 # operation all requests are routed to the cluster leader. It may be possible to
 # change this after OpenBao redirect-to-leader implementation has stabilized.
 resource "aws_autoscaling_group" "openbao" {
+  count            = var.openbao_high_availability ? 1 : 0
   min_size         = var.openbao_asg_min_size
   max_size         = var.openbao_asg_max_size
   desired_capacity = var.openbao_asg_desired_capacity
@@ -324,7 +325,18 @@ resource "aws_autoscaling_group" "openbao" {
   }
 }
 
+resource "aws_instance" "openbao" {
+  count     = var.openbao_high_availability ? 0 : 1
+  subnet_id = values(aws_subnet.private)[0].id
+
+  launch_template {
+    id      = aws_launch_template.openbao.id
+    version = tostring(aws_launch_template.openbao.latest_version)
+  }
+}
+
 resource "aws_lb" "openbao" {
+  count              = var.openbao_high_availability ? 1 : 0
   name               = "openbao-nlb-${local.stack_id_short}"
   load_balancer_type = "network"
   internal           = true
@@ -333,6 +345,7 @@ resource "aws_lb" "openbao" {
 }
 
 resource "aws_lb_target_group" "openbao" {
+  count       = var.openbao_high_availability ? 1 : 0
   name        = "openbao-tg-${local.stack_id_short}"
   port        = 8200
   protocol    = "TCP"
@@ -352,19 +365,21 @@ resource "aws_lb_target_group" "openbao" {
 }
 
 resource "aws_lb_listener" "openbao" {
-  load_balancer_arn = aws_lb.openbao.arn
+  count             = var.openbao_high_availability ? 1 : 0
+  load_balancer_arn = aws_lb.openbao[0].arn
   port              = 8200
   protocol          = "TCP"
 
   default_action {
     type             = "forward"
-    target_group_arn = aws_lb_target_group.openbao.arn
+    target_group_arn = aws_lb_target_group.openbao[0].arn
   }
 }
 
 resource "aws_autoscaling_attachment" "openbao" {
-  autoscaling_group_name = aws_autoscaling_group.openbao.name
-  lb_target_group_arn    = aws_lb_target_group.openbao.arn
+  count                  = var.openbao_high_availability ? 1 : 0
+  autoscaling_group_name = aws_autoscaling_group.openbao[0].name
+  lb_target_group_arn    = aws_lb_target_group.openbao[0].arn
 }
 
 # Internal DNS
@@ -377,16 +392,26 @@ resource "aws_route53_zone" "internal" {
   }
 }
 
-resource "aws_route53_record" "openbao" {
+resource "aws_route53_record" "openbao_ha" {
+  count   = var.openbao_high_availability ? 1 : 0
   zone_id = aws_route53_zone.internal.zone_id
   name    = local.openbao_internal_fqdn
   type    = "A"
 
   alias {
-    name                   = aws_lb.openbao.dns_name
-    zone_id                = aws_lb.openbao.zone_id
+    name                   = aws_lb.openbao[0].dns_name
+    zone_id                = aws_lb.openbao[0].zone_id
     evaluate_target_health = true
   }
+}
+
+resource "aws_route53_record" "openbao" {
+  count   = var.openbao_high_availability ? 0 : 1
+  zone_id = aws_route53_zone.internal.zone_id
+  name    = local.openbao_internal_fqdn
+  type    = "A"
+  ttl     = 300
+  records = [aws_instance.openbao[0].private_ip]
 }
 
 # Bastion host to proxy traffic to internal NLB (insecure, dev only)
@@ -474,7 +499,7 @@ resource "aws_instance" "bastion" {
   user_data_base64 = base64encode(templatefile(
     "${path.module}/templates/cloud-init-bastion.yml.tftpl",
     {
-      openbao_dns_name = aws_lb.openbao.dns_name
+      openbao_dns_name = local.openbao_internal_fqdn
     },
   ))
 
