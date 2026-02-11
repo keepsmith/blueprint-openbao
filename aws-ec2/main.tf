@@ -18,6 +18,19 @@ locals {
   openbao_internal_fqdn = "${var.openbao_internal_hostname}.${var.openbao_internal_zone}"
 }
 
+resource "terraform_data" "ha_lock" {
+  input = var.openbao_high_availability
+
+  lifecycle {
+    ignore_changes = [input]
+
+    postcondition {
+      condition     = self.output == var.openbao_high_availability
+      error_message = "Changing openbao_high_availability after initial deployment is not supported"
+    }
+  }
+}
+
 data "aws_ami" "openbao" {
   most_recent = true
 
