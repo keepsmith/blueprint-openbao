@@ -282,6 +282,7 @@ resource "aws_launch_template" "openbao" {
       openbao_ca_private_key_pem   = tls_self_signed_cert.openbao_ca.private_key_pem
       openbao_dns_name             = local.openbao_internal_fqdn
       openbao_instance_role_arn    = aws_iam_role.openbao.arn
+      openbao_github_deb_path      = var.openbao_github_deb_path
       openbao_recovery_shares      = var.openbao_recovery_shares
       openbao_recovery_threshold   = var.openbao_recovery_threshold
       openbao_version_install      = var.openbao_version_install

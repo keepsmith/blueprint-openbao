@@ -21,6 +21,11 @@ variable "openbao_version_install" {
   default     = "2.5.0-beta20251125"
 }
 
+variable "openbao_github_deb_path" {
+  type        = string
+  description = "The download path for the OpenBao .deb package, without https://github.com/openbao/openbao/releases/"
+}
+
 variable "openbao_instance_type" {
   type        = string
   description = "EC2 instance type for the OpenBao nodes"
