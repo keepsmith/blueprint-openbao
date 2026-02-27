@@ -170,12 +170,6 @@ variable "openbao_recovery_threshold" {
   default     = 1
 }
 
-variable "actions_queue_processing_timeout_seconds" {
-  type        = number
-  description = "Processing timeout of the actions queue, translates directly to AWS SQS visibility timeout"
-  default     = 600
-}
-
 variable "state_bucket_name" {
   type        = string
   description = "S3 bucket name for operational artifacts (init lock, etc.)"

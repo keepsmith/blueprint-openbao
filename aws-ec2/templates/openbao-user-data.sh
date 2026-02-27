@@ -2,7 +2,6 @@
 
 set -euo pipefail
 
-export ACTIONS_QUEUE_URL="${actions_queue_url}"
 export AGENT_URL="${agent_url}"
 export API_CA_CERT_PEM="${api_ca_cert_pem}"
 export API_ENDPOINT="${api_endpoint}"

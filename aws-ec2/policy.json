@@ -10,7 +10,6 @@
         "kms:*",
         "s3:*",
         "autoscaling:*",
-        "sqs:*",
         "scheduler:*"
       ],
       "Resource": "*"

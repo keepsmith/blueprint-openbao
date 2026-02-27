@@ -236,12 +236,6 @@ resource "aws_iam_role_policy" "openbao" {
         Action   = ["iam:GetRole"]
         Resource = aws_iam_role.openbao.arn
       },
-      {
-        Sid      = "SQS"
-        Effect   = "Allow"
-        Action   = ["sqs:SendMessage", "sqs:GetQueueAttributes", "sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility"]
-        Resource = aws_sqs_queue.actions.arn
-      },
     ]
   })
 }
@@ -267,7 +261,6 @@ resource "aws_launch_template" "openbao" {
   user_data = base64encode(templatefile(
     "${path.module}/templates/openbao-user-data.sh",
     {
-      actions_queue_url            = aws_sqs_queue.actions.url
       agent_url                    = var.agent_url
       api_ca_cert_pem              = var.api_ca_cert_pem
       api_endpoint                 = var.api_endpoint
@@ -601,57 +594,6 @@ resource "aws_kms_key" "openbao_seal" {
 
   tags = {
     Name = "openbao-auto-unseal-key"
-  }
-}
-
-# Queue
-
-resource "aws_sqs_queue" "actions" {
-  name                        = "openbao-actions-${local.stack_id_short}.fifo"
-  fifo_queue                  = true
-  content_based_deduplication = true
-  receive_wait_time_seconds   = 10
-  visibility_timeout_seconds  = var.actions_queue_processing_timeout_seconds
-  message_retention_seconds   = 86400
-
-  redrive_policy = jsonencode({
-    deadLetterTargetArn = aws_sqs_queue.actions_dlq.arn
-    maxReceiveCount     = 1 # No retries - move to DLQ on first failure
-  })
-}
-
-resource "aws_sqs_queue" "actions_dlq" {
-  name                        = "openbao-actions-${local.stack_id_short}-dlq.fifo"
-  fifo_queue                  = true
-  content_based_deduplication = true
-  receive_wait_time_seconds   = 10
-  visibility_timeout_seconds  = var.actions_queue_processing_timeout_seconds
-  message_retention_seconds   = 604800 # 1 week
-}
-
-resource "aws_scheduler_schedule_group" "openbao" {
-  name = "openbao-${local.stack_id_short}"
-}
-
-resource "aws_scheduler_schedule" "snapshots" {
-  name       = "openbao-snapshots-schedule"
-  group_name = aws_scheduler_schedule_group.openbao.name
-
-  flexible_time_window {
-    mode = "OFF"
-  }
-
-  // TODO: define a real schedule
-  // TODO: link to PeriodicIntervalSeconds config in grpc.go
-  schedule_expression = "cron(*/5 * * * ? *)"
-
-  target {
-    arn      = aws_sqs_queue.actions.arn
-    role_arn = aws_iam_role.openbao.arn
-    input    = jsonencode({ scheduled = true })
-    sqs_parameters {
-      message_group_id = "snapshots-create"
-    }
   }
 }
 
