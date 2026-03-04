@@ -310,6 +310,7 @@ resource "aws_launch_template" "openbao" {
 # operation all requests are routed to the cluster leader. It may be possible to
 # change this after OpenBao redirect-to-leader implementation has stabilized.
 resource "aws_autoscaling_group" "openbao" {
+  name             = "openbao-asg-${local.stack_id_short}"
   count            = var.openbao_high_availability ? 1 : 0
   min_size         = var.openbao_asg_min_size
   max_size         = var.openbao_asg_max_size
