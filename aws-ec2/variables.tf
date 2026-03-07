@@ -170,6 +170,11 @@ variable "openbao_recovery_threshold" {
   default     = 1
 }
 
+variable "openbao_root_credentials_secret_name" {
+  type        = string
+  description = "Name of the AWS SecretManager secret in which to store the root and recovery tokens"
+}
+
 variable "state_bucket_name" {
   type        = string
   description = "S3 bucket name for operational artifacts (init lock, etc.)"

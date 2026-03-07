@@ -228,7 +228,7 @@ resource "aws_iam_role_policy" "openbao" {
           "secretsmanager:PutSecretValue",
           "secretsmanager:DescribeSecret",
         ]
-        Resource = "arn:aws:secretsmanager:${var.region}:*:secret:openbao-root-credentials-${local.stack_id_short}*"
+        Resource = "arn:aws:secretsmanager:${var.region}:*:secret:stackforger-openbao-root-credentials-${local.stack_id_short}*"
       },
       {
         Sid      = "AWSAuthSetup"
@@ -261,30 +261,31 @@ resource "aws_launch_template" "openbao" {
   user_data = base64encode(templatefile(
     "${path.module}/templates/openbao-user-data.sh",
     {
-      agent_url                    = var.agent_url
-      api_ca_cert_pem              = var.api_ca_cert_pem
-      api_endpoint                 = var.api_endpoint
-      api_insecure_tls_none        = var.api_insecure_tls_none
-      api_insecure_tls_skip_verify = var.api_insecure_tls_skip_verify
-      bootstrap_url                = var.bootstrap_url
-      mtls_client_cert_pem         = tls_locally_signed_cert.mtls_client.cert_pem
-      mtls_client_key_pem          = tls_private_key.mtls_client.private_key_pem
-      insecure_install_tailscale   = var.insecure_install_tailscale
-      kms_seal_key_arn             = aws_kms_key.openbao_seal.arn
-      openbao_ca_cert_pem          = tls_self_signed_cert.openbao_ca.cert_pem
-      openbao_ca_private_key_pem   = tls_self_signed_cert.openbao_ca.private_key_pem
-      openbao_dns_name             = local.openbao_internal_fqdn
-      openbao_instance_role_arn    = aws_iam_role.openbao.arn
-      openbao_github_deb_path      = var.openbao_github_deb_path
-      openbao_recovery_shares      = var.openbao_recovery_shares
-      openbao_recovery_threshold   = var.openbao_recovery_threshold
-      openbao_version_install      = var.openbao_version_install
-      region                       = var.region
-      snapshots_bucket_name        = var.snapshots_bucket_name
-      stack_id                     = var.stack_id
-      stack_id_short               = local.stack_id_short
-      state_bucket_name            = var.state_bucket_name
-      tailscale_auth_key           = var.insecure_tailscale_auth_key
+      agent_url                            = var.agent_url
+      api_ca_cert_pem                      = var.api_ca_cert_pem
+      api_endpoint                         = var.api_endpoint
+      api_insecure_tls_none                = var.api_insecure_tls_none
+      api_insecure_tls_skip_verify         = var.api_insecure_tls_skip_verify
+      bootstrap_url                        = var.bootstrap_url
+      mtls_client_cert_pem                 = tls_locally_signed_cert.mtls_client.cert_pem
+      mtls_client_key_pem                  = tls_private_key.mtls_client.private_key_pem
+      insecure_install_tailscale           = var.insecure_install_tailscale
+      kms_seal_key_arn                     = aws_kms_key.openbao_seal.arn
+      openbao_ca_cert_pem                  = tls_self_signed_cert.openbao_ca.cert_pem
+      openbao_ca_private_key_pem           = tls_self_signed_cert.openbao_ca.private_key_pem
+      openbao_dns_name                     = local.openbao_internal_fqdn
+      openbao_instance_role_arn            = aws_iam_role.openbao.arn
+      openbao_github_deb_path              = var.openbao_github_deb_path
+      openbao_recovery_shares              = var.openbao_recovery_shares
+      openbao_recovery_threshold           = var.openbao_recovery_threshold
+      openbao_root_credentials_secret_name = var.openbao_root_credentials_secret_name,
+      openbao_version_install              = var.openbao_version_install
+      region                               = var.region
+      snapshots_bucket_name                = var.snapshots_bucket_name
+      stack_id                             = var.stack_id
+      stack_id_short                       = local.stack_id_short
+      state_bucket_name                    = var.state_bucket_name
+      tailscale_auth_key                   = var.insecure_tailscale_auth_key
     },
   ))
 
