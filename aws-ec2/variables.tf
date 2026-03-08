@@ -4,6 +4,24 @@ variable "region" {
   default     = "eu-west-1"
 }
 
+variable "existing_vpc_id" {
+  type        = string
+  description = "ID of an existing VPC to deploy into. If empty, a new VPC will be created."
+  default     = ""
+}
+
+variable "existing_subnet_ids" {
+  type        = list(string)
+  description = "List of existing private subnet IDs within existing_vpc_id. Required when existing_vpc_id is set."
+  default     = []
+}
+
+variable "vpc_cidr" {
+  type        = string
+  description = "CIDR block for the new VPC. Only used when existing_vpc_id is empty."
+  default     = "10.50.0.0/16"
+}
+
 variable "stack_id" {
   type        = string
   description = "The (short) ID of the stack"
@@ -90,6 +108,19 @@ resource "terraform_data" "validate_customer_role_vars" {
     precondition {
       condition     = !var.assume_customer_role || (var.customer_aws_account_id != null && var.customer_role != null && var.customer_external_id != null)
       error_message = "customer_aws_account_id, customer_role, and customer_external_id are required when assume_customer_role is true"
+    }
+  }
+}
+
+resource "terraform_data" "validate_network_vars" {
+  lifecycle {
+    precondition {
+      condition     = var.existing_vpc_id == "" || length(var.existing_subnet_ids) > 0
+      error_message = "existing_subnet_ids must be provided when existing_vpc_id is set"
+    }
+    precondition {
+      condition     = !var.insecure_deploy_bastion || var.existing_vpc_id == ""
+      error_message = "insecure_deploy_bastion is not supported when using an existing VPC"
     }
   }
 }

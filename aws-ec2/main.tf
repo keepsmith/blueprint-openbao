@@ -16,6 +16,9 @@ provider "aws" {
 locals {
   stack_id_short        = substr(var.stack_id, 0, 8)
   openbao_internal_fqdn = "${var.openbao_internal_hostname}.${var.openbao_internal_zone}"
+  using_existing_vpc    = var.existing_vpc_id != ""
+  vpc_id                = local.using_existing_vpc ? var.existing_vpc_id : aws_vpc.this[0].id
+  private_subnet_ids    = local.using_existing_vpc ? var.existing_subnet_ids : [for s in aws_subnet.private : s.id]
 }
 
 resource "terraform_data" "ha_lock" {
@@ -47,96 +50,107 @@ data "aws_availability_zones" "available" {
 }
 
 resource "aws_vpc" "this" {
-  cidr_block                       = "10.50.0.0/16"
+  count = local.using_existing_vpc ? 0 : 1
+
+  cidr_block                       = var.vpc_cidr
   enable_dns_support               = true
   enable_dns_hostnames             = true
   assign_generated_ipv6_cidr_block = true
 }
 
 resource "aws_internet_gateway" "this" {
-  vpc_id = aws_vpc.this.id
+  count = local.using_existing_vpc ? 0 : 1
+
+  vpc_id = aws_vpc.this[0].id
 }
 
 resource "aws_egress_only_internet_gateway" "this" {
-  vpc_id = aws_vpc.this.id
+  count = local.using_existing_vpc ? 0 : 1
+
+  vpc_id = aws_vpc.this[0].id
 }
 
 resource "aws_eip" "nat" {
+  count  = local.using_existing_vpc ? 0 : 1
   domain = "vpc"
 }
 
 // TODO: high-availability
 resource "aws_nat_gateway" "this" {
-  allocation_id = aws_eip.nat.id
+  count = local.using_existing_vpc ? 0 : 1
+
+  allocation_id = aws_eip.nat[0].id
   subnet_id     = values(aws_subnet.public)[0].id
 }
 
 resource "aws_route_table" "private" {
-  vpc_id = aws_vpc.this.id
+  count  = local.using_existing_vpc ? 0 : 1
+  vpc_id = aws_vpc.this[0].id
 
   # IPv4 via NAT
   route {
     cidr_block     = "0.0.0.0/0"
-    nat_gateway_id = aws_nat_gateway.this.id
+    nat_gateway_id = aws_nat_gateway.this[0].id
   }
 
   # IPv6 via egress-only IGW
   route {
     ipv6_cidr_block        = "::/0"
-    egress_only_gateway_id = aws_egress_only_internet_gateway.this.id
+    egress_only_gateway_id = aws_egress_only_internet_gateway.this[0].id
   }
 }
 
 resource "aws_subnet" "private" {
-  for_each = toset(data.aws_availability_zones.available.names)
+  for_each = local.using_existing_vpc ? toset([]) : toset(data.aws_availability_zones.available.names)
 
-  vpc_id                          = aws_vpc.this.id
+  vpc_id                          = aws_vpc.this[0].id
   availability_zone               = each.key
   assign_ipv6_address_on_creation = true
-  cidr_block                      = cidrsubnet(aws_vpc.this.cidr_block, 5, index(data.aws_availability_zones.available.names, each.key)) # newbits = 5, 2048 IPs per subnet
-  ipv6_cidr_block                 = cidrsubnet(aws_vpc.this.ipv6_cidr_block, 8, index(data.aws_availability_zones.available.names, each.key))
+  cidr_block                      = cidrsubnet(aws_vpc.this[0].cidr_block, 5, index(data.aws_availability_zones.available.names, each.key)) # newbits = 5, 2048 IPs per subnet
+  ipv6_cidr_block                 = cidrsubnet(aws_vpc.this[0].ipv6_cidr_block, 8, index(data.aws_availability_zones.available.names, each.key))
 }
 
 resource "aws_route_table_association" "private" {
   for_each = aws_subnet.private
 
   subnet_id      = each.value.id
-  route_table_id = aws_route_table.private.id
+  route_table_id = aws_route_table.private[0].id
 }
 
 resource "aws_route_table" "public" {
-  vpc_id = aws_vpc.this.id
+  count  = local.using_existing_vpc ? 0 : 1
+  vpc_id = aws_vpc.this[0].id
 
   route {
     cidr_block = "0.0.0.0/0"
-    gateway_id = aws_internet_gateway.this.id
+    gateway_id = aws_internet_gateway.this[0].id
   }
 
   route {
     ipv6_cidr_block = "::/0"
-    gateway_id      = aws_internet_gateway.this.id
+    gateway_id      = aws_internet_gateway.this[0].id
   }
+}
+
+resource "aws_subnet" "public" {
+  for_each = local.using_existing_vpc ? toset([]) : toset(data.aws_availability_zones.available.names)
+
+  vpc_id            = aws_vpc.this[0].id
+  availability_zone = each.key
+  cidr_block        = cidrsubnet(aws_vpc.this[0].cidr_block, 5, index(data.aws_availability_zones.available.names, each.key) + 10)
+  ipv6_cidr_block   = cidrsubnet(aws_vpc.this[0].ipv6_cidr_block, 8, index(data.aws_availability_zones.available.names, each.key) + 10)
 }
 
 resource "aws_route_table_association" "public" {
   for_each = aws_subnet.public
 
   subnet_id      = each.value.id
-  route_table_id = aws_route_table.public.id
-}
-
-resource "aws_subnet" "public" {
-  for_each = toset(data.aws_availability_zones.available.names)
-
-  vpc_id            = aws_vpc.this.id
-  availability_zone = each.key
-  cidr_block        = cidrsubnet(aws_vpc.this.cidr_block, 5, index(data.aws_availability_zones.available.names, each.key) + 10)
-  ipv6_cidr_block   = cidrsubnet(aws_vpc.this.ipv6_cidr_block, 8, index(data.aws_availability_zones.available.names, each.key) + 10)
+  route_table_id = aws_route_table.public[0].id
 }
 
 resource "aws_security_group" "openbao" {
   name   = "openbao-${local.stack_id_short}"
-  vpc_id = aws_vpc.this.id
+  vpc_id = local.vpc_id
 
   # OpenBao listener (TODO: tighten)
   ingress {
@@ -317,7 +331,7 @@ resource "aws_autoscaling_group" "openbao" {
   max_size         = var.openbao_asg_max_size
   desired_capacity = var.openbao_asg_desired_capacity
 
-  vpc_zone_identifier = values(aws_subnet.private)[*].id
+  vpc_zone_identifier = local.private_subnet_ids
 
   launch_template {
     id      = aws_launch_template.openbao.id
@@ -336,7 +350,7 @@ resource "aws_autoscaling_group" "openbao" {
 
 resource "aws_instance" "openbao" {
   count     = var.openbao_high_availability ? 0 : 1
-  subnet_id = values(aws_subnet.private)[0].id
+  subnet_id = local.private_subnet_ids[0]
 
   launch_template {
     id      = aws_launch_template.openbao.id
@@ -350,7 +364,7 @@ resource "aws_lb" "openbao" {
   load_balancer_type = "network"
   internal           = true
 
-  subnets = values(aws_subnet.private)[*].id
+  subnets = local.private_subnet_ids
 }
 
 resource "aws_lb_target_group" "openbao" {
@@ -358,7 +372,7 @@ resource "aws_lb_target_group" "openbao" {
   name        = "openbao-tg-${local.stack_id_short}"
   port        = 8200
   protocol    = "TCP"
-  vpc_id      = aws_vpc.this.id
+  vpc_id      = local.vpc_id
   target_type = "instance"
 
   health_check {
@@ -397,7 +411,7 @@ resource "aws_route53_zone" "internal" {
   name = var.openbao_internal_zone
 
   vpc {
-    vpc_id = aws_vpc.this.id
+    vpc_id = local.vpc_id
   }
 }
 
@@ -427,7 +441,7 @@ resource "aws_route53_record" "openbao" {
 resource "aws_security_group" "bastion" {
   count  = var.insecure_deploy_bastion ? 1 : 0
   name   = "openbao-bastion-${local.stack_id_short}"
-  vpc_id = aws_vpc.this.id
+  vpc_id = local.vpc_id
 
   # OpenBao port from anywhere (insecure, dev only)
   ingress {
