@@ -337,15 +337,6 @@ resource "aws_autoscaling_group" "openbao" {
     id      = aws_launch_template.openbao.id
     version = tostring(aws_launch_template.openbao.latest_version)
   }
-
-  instance_refresh {
-    strategy = "Rolling"
-
-    preferences {
-      min_healthy_percentage = 67
-      instance_warmup        = 120
-    }
-  }
 }
 
 resource "aws_instance" "openbao" {
