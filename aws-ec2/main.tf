@@ -278,8 +278,6 @@ resource "aws_launch_template" "openbao" {
       agent_url                            = var.agent_url
       api_ca_cert_pem                      = var.api_ca_cert_pem
       api_endpoint                         = var.api_endpoint
-      api_insecure_tls_none                = var.api_insecure_tls_none
-      api_insecure_tls_skip_verify         = var.api_insecure_tls_skip_verify
       bootstrap_url                        = var.bootstrap_url
       mtls_client_cert_pem                 = tls_locally_signed_cert.mtls_client.cert_pem
       mtls_client_key_pem                  = tls_private_key.mtls_client.private_key_pem

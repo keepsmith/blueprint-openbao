@@ -149,18 +149,6 @@ variable "api_ca_cert_pem" {
   default     = ""
 }
 
-variable "api_insecure_tls_none" {
-  type        = bool
-  description = "Disable TLS on API (insecure, dev only)"
-  default     = false
-}
-
-variable "api_insecure_tls_skip_verify" {
-  type        = bool
-  description = "Disable TLS certificate verification on API (insecure, dev only)"
-  default     = false
-}
-
 # The following variables enable potentially insecure configuration and should only be enabled in development or test
 # environments.
 
