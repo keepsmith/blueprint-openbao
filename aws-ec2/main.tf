@@ -232,7 +232,13 @@ resource "aws_iam_role_policy" "openbao" {
         Sid      = "S3SnapshotBucketObjects"
         Effect   = "Allow"
         Action   = ["s3:PutObject", "s3:GetObject"],
-        Resource = "arn:aws:s3:::${var.snapshots_bucket_name}/*"
+        Resource = "arn:aws:s3:::${var.openbao_snapshots_bucket_name}/*"
+      },
+      {
+        Sid      = "S3AuditLogsBucketObjects"
+        Effect   = "Allow"
+        Action   = ["s3:PutObject"]
+        Resource = "arn:aws:s3:::${var.openbao_audit_logs_bucket_name}/*"
       },
       {
         Sid    = "InitSecretsManager"
@@ -275,6 +281,7 @@ resource "aws_launch_template" "openbao" {
   user_data = base64encode(templatefile(
     "${path.module}/templates/openbao-user-data.sh",
     {
+      audit_logs_bucket_name               = var.openbao_audit_logs_bucket_name
       agent_url                            = var.agent_url
       api_ca_cert_pem                      = var.api_ca_cert_pem
       api_endpoint                         = var.api_endpoint
@@ -293,7 +300,7 @@ resource "aws_launch_template" "openbao" {
       openbao_root_credentials_secret_name = var.openbao_root_credentials_secret_name,
       openbao_version_install              = var.openbao_version_install
       region                               = var.region
-      snapshots_bucket_name                = var.snapshots_bucket_name
+      snapshots_bucket_name                = var.openbao_snapshots_bucket_name
       stack_id                             = var.stack_id
       stack_id_short                       = local.stack_id_short
       state_bucket_name                    = var.state_bucket_name
@@ -638,7 +645,7 @@ resource "aws_kms_key" "openbao_seal" {
 # Snapshots
 
 resource "aws_s3_bucket" "snapshots" {
-  bucket        = var.snapshots_bucket_name
+  bucket        = var.openbao_snapshots_bucket_name
   force_destroy = true
 }
 
@@ -650,4 +657,38 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "snapshots" {
       sse_algorithm = "AES256"
     }
   }
+}
+
+# Audit logs
+
+resource "aws_s3_bucket" "audit_logs" {
+  bucket        = var.openbao_audit_logs_bucket_name
+  force_destroy = false
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "audit_logs" {
+  bucket = aws_s3_bucket.audit_logs.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+resource "aws_s3_bucket_versioning" "audit_logs" {
+  bucket = aws_s3_bucket.audit_logs.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "audit_logs" {
+  bucket = aws_s3_bucket.audit_logs.id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
 }

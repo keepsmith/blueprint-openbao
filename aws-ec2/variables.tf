@@ -223,7 +223,12 @@ variable "state_bucket_name" {
   description = "S3 bucket name for operational artifacts (init lock, etc.)"
 }
 
-variable "snapshots_bucket_name" {
+variable "openbao_snapshots_bucket_name" {
   type        = string
-  description = "S3 bucket name for storing snapshots"
+  description = "S3 bucket name for storing OpenBao snapshots"
+}
+
+variable "openbao_audit_logs_bucket_name" {
+  type        = string
+  description = "S3 bucket name for storing OpenBao audit logs"
 }
