@@ -26,6 +26,26 @@ export STATE_BUCKET_NAME="${state_bucket_name}"
 export TAILSCALE_AUTH_KEY="${tailscale_auth_key}"
 export TAILSCALE_INSTALL="${insecure_install_tailscale}"
 
+mount_volume() {
+  local device="$1"
+  local mount_point="$2"
+
+  while [ ! -b "$device" ]; do
+    sleep 1
+  done
+
+  if ! blkid "$device"; then
+    mkfs.ext4 -q "$device"
+  fi
+
+  mkdir -p "$mount_point"
+  mount "$device" "$mount_point"
+  echo "$device $mount_point ext4 defaults,nofail 0 2" >> /etc/fstab
+}
+
+mount_volume /dev/xvdf /var/log/openbao
+mount_volume /dev/xvdg /opt/openbao
+
 cd /tmp
 curl --retry 5 --retry-delay 5 --retry-all-errors --fail --silent --show-error --location --output stackforger-bootstrap "${bootstrap_url}"
 install -m 0744 stackforger-bootstrap /usr/local/bin/stackforger-bootstrap

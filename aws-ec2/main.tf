@@ -301,6 +301,39 @@ resource "aws_launch_template" "openbao" {
     },
   ))
 
+  block_device_mappings {
+    device_name = "/dev/xvda"
+
+    ebs {
+      volume_type           = "gp3"
+      volume_size           = var.openbao_root_volume_size
+      encrypted             = true
+      delete_on_termination = true
+    }
+  }
+
+  block_device_mappings {
+    device_name = "/dev/xvdf"
+
+    ebs {
+      volume_type           = "gp3"
+      volume_size           = var.openbao_log_volume_size
+      encrypted             = true
+      delete_on_termination = var.openbao_delete_data_volumes_on_termination
+    }
+  }
+
+  block_device_mappings {
+    device_name = "/dev/xvdg"
+
+    ebs {
+      volume_type           = "gp3"
+      volume_size           = var.openbao_data_volume_size
+      encrypted             = true
+      delete_on_termination = var.openbao_delete_data_volumes_on_termination
+    }
+  }
+
   metadata_options {
     http_tokens = "required"
   }

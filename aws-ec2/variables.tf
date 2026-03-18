@@ -50,6 +50,30 @@ variable "openbao_instance_type" {
   default     = "t2.micro"
 }
 
+variable "openbao_root_volume_size" {
+  type        = number
+  description = "Size in GB of the root EBS volume for OpenBao nodes"
+  default     = 20
+}
+
+variable "openbao_log_volume_size" {
+  type        = number
+  description = "Size in GB of the EBS volume for OpenBao logs, mounted at /var/log/openbao"
+  default     = 5
+}
+
+variable "openbao_data_volume_size" {
+  type        = number
+  description = "Size in GB of the EBS volume for OpenBao state, mounted at /opt/openbao"
+  default     = 20
+}
+
+variable "openbao_delete_data_volumes_on_termination" {
+  type        = bool
+  description = "Whether to delete OpenBao data and log EBS volumes when the instance is terminated"
+  default     = true
+}
+
 variable "openbao_asg_min_size" {
   description = "Auto-scaling group minimum size"
   default     = 3
