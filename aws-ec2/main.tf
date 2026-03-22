@@ -11,6 +11,13 @@ provider "aws" {
       duration     = "1h"
     }
   }
+
+  default_tags {
+    tags = {
+      ManagedBy              = "stackforger"
+      "stackforger:stack_id" = var.stack_id
+    }
+  }
 }
 
 locals {
@@ -48,6 +55,8 @@ data "aws_ami" "openbao" {
 data "aws_availability_zones" "available" {
   state = "available"
 }
+
+data "aws_default_tags" "current" {}
 
 resource "aws_vpc" "this" {
   count = local.using_existing_vpc ? 0 : 1
@@ -374,6 +383,15 @@ resource "aws_autoscaling_group" "openbao" {
   launch_template {
     id      = aws_launch_template.openbao.id
     version = tostring(aws_launch_template.openbao.latest_version)
+  }
+
+  dynamic "tag" {
+    for_each = data.aws_default_tags.current.tags
+    content {
+      key                 = tag.key
+      value               = tag.value
+      propagate_at_launch = true
+    }
   }
 }
 

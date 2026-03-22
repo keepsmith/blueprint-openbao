@@ -25,7 +25,8 @@
         "route53:ChangeResourceRecordSets",
         "route53:ListResourceRecordSets",
         "route53:GetChange",
-        "route53:ListTagsForResource"
+        "route53:ListTagsForResource",
+        "route53:ChangeTagsForResource"
       ],
       "Resource": "*"
     }
