@@ -361,8 +361,8 @@ resource "aws_launch_template" "openbao" {
     resource_type = "instance"
 
     tags = {
-      Name         = "openbao-node"
-      openbao-role = "node"
+      Name                       = "openbao-node"
+      "stackforger:openbao-role" = "node"
     }
   }
 }
