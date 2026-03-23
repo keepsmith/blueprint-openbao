@@ -14,14 +14,13 @@ provider "aws" {
 
   default_tags {
     tags = {
-      ManagedBy              = "stackforger"
-      "stackforger:stack_id" = var.stack_id
+      ManagedBy           = "stackforger"
+      "stackforger:stack" = var.stack_id
     }
   }
 }
 
 locals {
-  stack_id_short        = substr(var.stack_id, 0, 8)
   openbao_internal_fqdn = "${var.openbao_internal_hostname}.${var.openbao_internal_zone}"
   using_existing_vpc    = var.existing_vpc_id != ""
   vpc_id                = local.using_existing_vpc ? var.existing_vpc_id : aws_vpc.this[0].id
@@ -158,7 +157,7 @@ resource "aws_route_table_association" "public" {
 }
 
 resource "aws_security_group" "openbao" {
-  name   = "openbao-${local.stack_id_short}"
+  name   = "openbao-${var.stack_id_short}"
   vpc_id = local.vpc_id
 
   # OpenBao listener (TODO: tighten)
@@ -189,7 +188,7 @@ resource "aws_security_group" "openbao" {
 }
 
 resource "aws_iam_role" "openbao" {
-  name = "openbao-instance-role-${local.stack_id_short}"
+  name = "openbao-instance-role-${var.stack_id_short}"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -257,7 +256,7 @@ resource "aws_iam_role_policy" "openbao" {
           "secretsmanager:PutSecretValue",
           "secretsmanager:DescribeSecret",
         ]
-        Resource = "arn:aws:secretsmanager:${var.region}:*:secret:stackforger-openbao-root-credentials-${local.stack_id_short}*"
+        Resource = "arn:aws:secretsmanager:${var.region}:*:secret:stackforger-openbao-root-credentials-${var.stack_id_short}*"
       },
       {
         Sid      = "AWSAuthSetup"
@@ -276,7 +275,7 @@ resource "aws_iam_role_policy_attachment" "ssm" {
 }
 
 resource "aws_iam_instance_profile" "openbao" {
-  name = "openbao-instance-profile-${local.stack_id_short}"
+  name = "openbao-instance-profile-${var.stack_id_short}"
   role = aws_iam_role.openbao.name
 }
 
@@ -311,7 +310,7 @@ resource "aws_launch_template" "openbao" {
       region                               = var.region
       snapshots_bucket_name                = var.openbao_snapshots_bucket_name
       stack_id                             = var.stack_id
-      stack_id_short                       = local.stack_id_short
+      stack_id_short                       = var.stack_id_short
       state_bucket_name                    = var.state_bucket_name
       tailscale_auth_key                   = var.insecure_tailscale_auth_key
     },
@@ -372,7 +371,7 @@ resource "aws_launch_template" "openbao" {
 # operation all requests are routed to the cluster leader. It may be possible to
 # change this after OpenBao redirect-to-leader implementation has stabilized.
 resource "aws_autoscaling_group" "openbao" {
-  name             = "openbao-asg-${local.stack_id_short}"
+  name             = "openbao-asg-${var.stack_id_short}"
   count            = var.openbao_high_availability ? 1 : 0
   min_size         = var.openbao_asg_min_size
   max_size         = var.openbao_asg_max_size
@@ -407,7 +406,7 @@ resource "aws_instance" "openbao" {
 
 resource "aws_lb" "openbao" {
   count              = var.openbao_high_availability ? 1 : 0
-  name               = "openbao-nlb-${local.stack_id_short}"
+  name               = "openbao-nlb-${var.stack_id_short}"
   load_balancer_type = "network"
   internal           = true
 
@@ -416,7 +415,7 @@ resource "aws_lb" "openbao" {
 
 resource "aws_lb_target_group" "openbao" {
   count       = var.openbao_high_availability ? 1 : 0
-  name        = "openbao-tg-${local.stack_id_short}"
+  name        = "openbao-tg-${var.stack_id_short}"
   port        = 8200
   protocol    = "TCP"
   vpc_id      = local.vpc_id
@@ -487,7 +486,7 @@ resource "aws_route53_record" "openbao" {
 # Bastion host to proxy traffic to internal NLB (insecure, dev only)
 resource "aws_security_group" "bastion" {
   count  = var.insecure_deploy_bastion ? 1 : 0
-  name   = "openbao-bastion-${local.stack_id_short}"
+  name   = "openbao-bastion-${var.stack_id_short}"
   vpc_id = local.vpc_id
 
   # OpenBao port from anywhere (insecure, dev only)
@@ -510,7 +509,7 @@ resource "aws_security_group" "bastion" {
 
 resource "aws_iam_role" "bastion" {
   count = var.insecure_deploy_bastion ? 1 : 0
-  name  = "openbao-bastion-role-${local.stack_id_short}"
+  name  = "openbao-bastion-role-${var.stack_id_short}"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -532,7 +531,7 @@ resource "aws_iam_role_policy_attachment" "bastion_ssm" {
 
 resource "aws_iam_instance_profile" "bastion" {
   count = var.insecure_deploy_bastion ? 1 : 0
-  name  = "openbao-bastion-profile-${local.stack_id_short}"
+  name  = "openbao-bastion-profile-${var.stack_id_short}"
   role  = aws_iam_role.bastion[0].name
 }
 

@@ -24,7 +24,12 @@ variable "vpc_cidr" {
 
 variable "stack_id" {
   type        = string
-  description = "The (short) ID of the stack"
+  description = "The primary uuidv4 of the stack"
+}
+
+variable "stack_id_short" {
+  type        = string
+  description = "The short ID of the stack"
 }
 
 variable "openbao_high_availability" {
