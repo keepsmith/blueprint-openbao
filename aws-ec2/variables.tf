@@ -166,9 +166,14 @@ variable "bootstrap_url" {
   default     = "https://stackforger-downloads-development.s3.amazonaws.com/bootstrap/stackforger-bootstrap-linux-amd64-latest"
 }
 
+variable "signing_public_key_b64" {
+  type        = string
+  description = "Armored GPG public key used to verify Stackforger binary signatures"
+}
+
 variable "api_endpoint" {
   type        = string
-  description = "API endpoint, e.g. api.stackforger.com:443"
+  description = "API endpoint, e.g. agent-api.stackforger.com:443"
   default     = "localhost:9090"
 }
 

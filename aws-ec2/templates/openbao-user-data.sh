@@ -48,7 +48,17 @@ mount_volume /dev/xvdf /var/log/openbao
 mount_volume /dev/xvdg /opt/openbao
 
 cd /tmp
+
 curl --retry 5 --retry-delay 5 --retry-all-errors --fail --silent --show-error --location --output stackforger-bootstrap "${bootstrap_url}"
+curl --retry 5 --retry-delay 5 --retry-all-errors --fail --silent --show-error --location --output stackforger-bootstrap.sig "${bootstrap_url}.sig"
+
+GPG_HOME=$(mktemp -d)
+chmod 700 "$GPG_HOME"
+echo "${signing_public_key_b64}" | base64 -d > "$GPG_HOME/stackforger.asc"
+gpg --homedir "$GPG_HOME" --import "$GPG_HOME/stackforger.asc"
+gpg --homedir "$GPG_HOME" --verify stackforger-bootstrap.sig stackforger-bootstrap
+rm -rf "$GPG_HOME"
+
 install -m 0744 stackforger-bootstrap /usr/local/bin/stackforger-bootstrap
-rm stackforger-bootstrap
+rm stackforger-bootstrap stackforger-bootstrap.sig
 stackforger-bootstrap
