@@ -235,10 +235,10 @@ variable "state_bucket_name" {
 
 variable "openbao_snapshots_bucket_name" {
   type        = string
-  description = "S3 bucket name for storing OpenBao snapshots"
+  description = "S3 bucket name for storing OpenBao snapshots, must be account-regional namespace format"
 }
 
 variable "openbao_audit_logs_bucket_name" {
   type        = string
-  description = "S3 bucket name for storing OpenBao audit logs"
+  description = "S3 bucket name for storing OpenBao audit logs, must be account-regional namespace format"
 }

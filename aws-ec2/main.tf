@@ -663,8 +663,9 @@ resource "aws_kms_key" "openbao_seal" {
 # Snapshots
 
 resource "aws_s3_bucket" "snapshots" {
-  bucket        = var.openbao_snapshots_bucket_name
-  force_destroy = true
+  bucket           = var.openbao_snapshots_bucket_name
+  bucket_namespace = "account-regional"
+  force_destroy    = true
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "snapshots" {
@@ -680,8 +681,9 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "snapshots" {
 # Audit logs
 
 resource "aws_s3_bucket" "audit_logs" {
-  bucket        = var.openbao_audit_logs_bucket_name
-  force_destroy = false
+  bucket           = var.openbao_audit_logs_bucket_name
+  bucket_namespace = "account-regional"
+  force_destroy    = false
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "audit_logs" {
