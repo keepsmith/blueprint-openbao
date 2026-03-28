@@ -253,10 +253,10 @@ resource "aws_iam_role_policy" "openbao" {
         Effect = "Allow"
         Action = [
           "secretsmanager:CreateSecret",
-          "secretsmanager:PutSecretValue",
           "secretsmanager:DescribeSecret",
+          "secretsmanager:PutSecretValue",
         ]
-        Resource = "arn:aws:secretsmanager:${var.region}:*:secret:stackforger-openbao-root-credentials-${var.stack_id_short}*"
+        Resource = "arn:aws:secretsmanager:${var.region}:*:secret:${var.openbao_root_credentials_secret_name}*"
       },
       {
         Sid      = "AWSAuthSetup"
