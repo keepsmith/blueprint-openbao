@@ -228,13 +228,13 @@ resource "aws_iam_role_policy" "openbao" {
         Sid      = "S3StateBucket"
         Effect   = "Allow"
         Action   = ["s3:ListBucket"]
-        Resource = "arn:aws:s3:::${var.state_bucket_name}"
+        Resource = "arn:aws:s3:::${var.agent_state_bucket_name}"
       },
       {
         Sid      = "S3StateBucketObjects"
         Effect   = "Allow"
         Action   = ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]
-        Resource = "arn:aws:s3:::${var.state_bucket_name}/*"
+        Resource = "arn:aws:s3:::${var.agent_state_bucket_name}/*"
       },
       {
         Sid      = "S3SnapshotBucketObjects"
@@ -289,20 +289,21 @@ resource "aws_launch_template" "openbao" {
   user_data = base64encode(templatefile(
     "${path.module}/templates/openbao-user-data.sh",
     {
-      audit_logs_bucket_name               = var.openbao_audit_logs_bucket_name
+      agent_state_bucket_name              = var.agent_state_bucket_name
       agent_url                            = var.agent_url
       api_ca_cert_pem                      = var.api_ca_cert_pem
       api_endpoint                         = var.api_endpoint
+      audit_logs_bucket_name               = var.openbao_audit_logs_bucket_name
       bootstrap_url                        = var.bootstrap_url
-      mtls_client_cert_pem                 = tls_locally_signed_cert.mtls_client.cert_pem
-      mtls_client_key_pem                  = tls_private_key.mtls_client.private_key_pem
       insecure_install_tailscale           = var.insecure_install_tailscale
       kms_seal_key_arn                     = aws_kms_key.openbao_seal.arn
+      mtls_client_cert_pem                 = tls_locally_signed_cert.mtls_client.cert_pem
+      mtls_client_key_pem                  = tls_private_key.mtls_client.private_key_pem
       openbao_ca_cert_pem                  = tls_self_signed_cert.openbao_ca.cert_pem
       openbao_ca_private_key_pem           = tls_self_signed_cert.openbao_ca.private_key_pem
       openbao_dns_name                     = local.openbao_internal_fqdn
-      openbao_instance_role_arn            = aws_iam_role.openbao.arn
       openbao_github_deb_path              = var.openbao_github_deb_path
+      openbao_instance_role_arn            = aws_iam_role.openbao.arn
       openbao_recovery_shares              = var.openbao_recovery_shares
       openbao_recovery_threshold           = var.openbao_recovery_threshold
       openbao_root_credentials_secret_name = var.openbao_root_credentials_secret_name,
@@ -312,7 +313,6 @@ resource "aws_launch_template" "openbao" {
       snapshots_bucket_name                = var.openbao_snapshots_bucket_name
       stack_id                             = var.stack_id
       stack_id_short                       = var.stack_id_short
-      state_bucket_name                    = var.state_bucket_name
       tailscale_auth_key                   = var.insecure_tailscale_auth_key
     },
   ))
@@ -658,6 +658,63 @@ resource "aws_kms_key" "openbao_seal" {
   tags = {
     Name = "openbao-auto-unseal-key"
   }
+}
+
+# Agent state
+
+resource "aws_s3_bucket" "agent_state" {
+  bucket           = var.agent_state_bucket_name
+  bucket_namespace = "account-regional"
+  force_destroy    = true
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "agent_state" {
+  bucket = aws_s3_bucket.agent_state.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "agent_state" {
+  bucket = aws_s3_bucket.agent_state.id
+
+  # Deny access to agent state bucket contents for non-EC2 instance role.
+  #
+  # Because the bucket is managed by OpenTofu, it is not possible to completely deny access to all other roles. For
+  # example, Tofu requires GetBucketPolicy, GetBucketEncryption, etc.
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "DenyNonEC2InstanceRole"
+        Effect    = "Deny"
+        Principal = "*"
+        Action = [
+          "s3:GetObject",
+          "s3:GetObjectVersion",
+          "s3:PutObject",
+          "s3:DeleteObject",
+          "s3:DeleteObjectVersion",
+          "s3:ListBucket",
+          "s3:ListBucketMultipartUploads",
+          "s3:ListMultipartUploadParts",
+          "s3:AbortMultipartUpload",
+        ]
+        Resource = [
+          aws_s3_bucket.agent_state.arn,
+          "${aws_s3_bucket.agent_state.arn}/*",
+        ]
+        Condition = {
+          StringNotEquals = {
+            "aws:PrincipalArn" = aws_iam_role.openbao.arn
+          }
+        }
+      },
+    ]
+  })
 }
 
 # Snapshots

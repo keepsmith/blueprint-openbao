@@ -228,9 +228,9 @@ variable "openbao_root_credentials_secret_name" {
   description = "Name of the AWS SecretManager secret in which to store the root and recovery tokens"
 }
 
-variable "state_bucket_name" {
+variable "agent_state_bucket_name" {
   type        = string
-  description = "S3 bucket name for operational artifacts (init lock, etc.)"
+  description = "S3 bucket name for agent state, must be account-regional namespace format"
 }
 
 variable "openbao_snapshots_bucket_name" {

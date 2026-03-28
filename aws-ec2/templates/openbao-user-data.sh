@@ -2,6 +2,7 @@
 
 set -euo pipefail
 
+export AGENT_STATE_BUCKET_NAME="${agent_state_bucket_name}"
 export AGENT_URL="${agent_url}"
 export API_CA_CERT_PEM="${api_ca_cert_pem}"
 export API_ENDPOINT="${api_endpoint}"
@@ -23,7 +24,6 @@ export OPENBAO_SNAPSHOTS_BUCKET_NAME="${snapshots_bucket_name}"
 export OPENBAO_VERSION="${openbao_version_install}"
 export STACK_ID="${stack_id}"
 export STACK_ID_SHORT="${stack_id_short}"
-export STATE_BUCKET_NAME="${state_bucket_name}"
 export TAILSCALE_AUTH_KEY="${tailscale_auth_key}"
 export TAILSCALE_INSTALL="${insecure_install_tailscale}"
 
