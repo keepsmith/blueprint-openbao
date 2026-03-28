@@ -15,7 +15,7 @@ provider "aws" {
   default_tags {
     tags = {
       ManagedBy           = "stackforger"
-      "stackforger:stack" = var.stack_id
+      "stackforger:stack" = var.stack_id_short
     }
   }
 }
