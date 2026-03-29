@@ -684,7 +684,7 @@ resource "aws_s3_bucket_policy" "agent_state" {
   # Deny access to agent state bucket contents for non-EC2 instance role.
   #
   # Because the bucket is managed by OpenTofu, it is not possible to completely deny access to all other roles. For
-  # example, Tofu requires GetBucketPolicy, GetBucketEncryption, etc.
+  # example, Tofu requires GetBucketPolicy, GetBucketEncryption, ListBucket (for HeadBucket), etc.
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -698,7 +698,6 @@ resource "aws_s3_bucket_policy" "agent_state" {
           "s3:PutObject",
           "s3:DeleteObject",
           "s3:DeleteObjectVersion",
-          "s3:ListBucket",
           "s3:ListBucketMultipartUploads",
           "s3:ListMultipartUploadParts",
           "s3:AbortMultipartUpload",
