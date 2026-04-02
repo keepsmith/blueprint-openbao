@@ -8,8 +8,8 @@ https://www.stackforger.com
 
 ## Contributing
 
-We welcome contributions, but please [open an issue](https://github.com/stackforger/stack-openbao/issues/new) first to discuss
-any non-trivial changes.
+Please [open an issue](https://github.com/stackforger/stack-openbao/issues/new) first to discuss any non-trivial
+changes.
 
 ## Security
 

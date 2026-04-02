@@ -7,7 +7,7 @@ provider "aws" {
     content {
       role_arn     = var.customer_role
       external_id  = var.customer_external_id
-      session_name = "stackforger-operation"
+      session_name = "stackforger-control-plane"
       duration     = "1h"
     }
   }
@@ -188,7 +188,7 @@ resource "aws_security_group" "openbao" {
 }
 
 resource "aws_iam_role" "openbao" {
-  name = "openbao-instance-role-${var.stack_id_short}"
+  name = "stackforger-openbao-instance-role-${var.stack_id_short}"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -196,7 +196,7 @@ resource "aws_iam_role" "openbao" {
       Action = "sts:AssumeRole"
       Effect = "Allow"
       Principal = {
-        Service = ["ec2.amazonaws.com", "scheduler.amazonaws.com"]
+        Service = ["ec2.amazonaws.com"]
       }
     }]
   })
@@ -275,7 +275,7 @@ resource "aws_iam_role_policy_attachment" "ssm" {
 }
 
 resource "aws_iam_instance_profile" "openbao" {
-  name = "openbao-instance-profile-${var.stack_id_short}"
+  name = "stackforger-openbao-instance-profile-${var.stack_id_short}"
   role = aws_iam_role.openbao.name
 }
 
@@ -510,7 +510,7 @@ resource "aws_security_group" "bastion" {
 
 resource "aws_iam_role" "bastion" {
   count = var.insecure_deploy_bastion ? 1 : 0
-  name  = "openbao-bastion-role-${var.stack_id_short}"
+  name  = "stackforger-openbao-bastion-role-${var.stack_id_short}"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -532,7 +532,7 @@ resource "aws_iam_role_policy_attachment" "bastion_ssm" {
 
 resource "aws_iam_instance_profile" "bastion" {
   count = var.insecure_deploy_bastion ? 1 : 0
-  name  = "openbao-bastion-profile-${var.stack_id_short}"
+  name  = "stackforger-openbao-bastion-profile-${var.stack_id_short}"
   role  = aws_iam_role.bastion[0].name
 }
 
