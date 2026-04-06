@@ -23,7 +23,7 @@ Resources:
           # IAM instance roles - create.
           #
           # Allows Stackforger to create IAM roles and instance profiles for OpenBao
-          # and bastion EC2 instances, provided they are tagged as managed by this stack.
+          # EC2 instances, provided they are tagged as managed by this stack.
           - Sid: IAMCreateRoles
             Effect: Allow
             Action:

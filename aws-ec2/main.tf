@@ -484,58 +484,6 @@ resource "aws_route53_record" "openbao" {
   records = [aws_instance.openbao[0].private_ip]
 }
 
-# Bastion host to proxy traffic to internal NLB (insecure, dev only)
-resource "aws_security_group" "bastion" {
-  count  = var.insecure_deploy_bastion ? 1 : 0
-  name   = "openbao-bastion-${var.stack_id_short}"
-  vpc_id = local.vpc_id
-
-  # OpenBao port from anywhere (insecure, dev only)
-  ingress {
-    description = "OpenBao proxy from anywhere"
-    from_port   = 8200
-    to_port     = 8200
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  # Outbound to anywhere
-  egress {
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-}
-
-resource "aws_iam_role" "bastion" {
-  count = var.insecure_deploy_bastion ? 1 : 0
-  name  = "stackforger-openbao-bastion-role-${var.stack_id_short}"
-
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Action = "sts:AssumeRole"
-      Effect = "Allow"
-      Principal = {
-        Service = "ec2.amazonaws.com"
-      }
-    }]
-  })
-}
-
-resource "aws_iam_role_policy_attachment" "bastion_ssm" {
-  count      = var.insecure_deploy_bastion ? 1 : 0
-  role       = aws_iam_role.bastion[0].name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
-}
-
-resource "aws_iam_instance_profile" "bastion" {
-  count = var.insecure_deploy_bastion ? 1 : 0
-  name  = "stackforger-openbao-bastion-profile-${var.stack_id_short}"
-  role  = aws_iam_role.bastion[0].name
-}
-
 data "aws_ami" "debian" {
   most_recent = true
 
@@ -555,31 +503,6 @@ data "aws_ami" "debian" {
   }
 
   owners = ["136693071363"] # Debian official
-}
-
-resource "aws_instance" "bastion" {
-  count                       = var.insecure_deploy_bastion ? 1 : 0
-  ami                         = data.aws_ami.debian.id
-  instance_type               = "t2.micro"
-  subnet_id                   = values(aws_subnet.public)[0].id
-  vpc_security_group_ids      = [aws_security_group.bastion[0].id]
-  associate_public_ip_address = true
-  iam_instance_profile        = aws_iam_instance_profile.bastion[0].name
-
-  user_data_base64 = base64encode(templatefile(
-    "${path.module}/templates/cloud-init-bastion.yml.tftpl",
-    {
-      openbao_dns_name = local.openbao_internal_fqdn
-    },
-  ))
-
-  metadata_options {
-    http_tokens = "required"
-  }
-
-  tags = {
-    Name = "openbao-bastion"
-  }
 }
 
 resource "tls_private_key" "openbao_ca" {

@@ -147,10 +147,6 @@ resource "terraform_data" "validate_network_vars" {
       condition     = var.existing_vpc_id == "" || length(var.existing_subnet_ids) > 0
       error_message = "existing_subnet_ids must be provided when existing_vpc_id is set"
     }
-    precondition {
-      condition     = !var.insecure_deploy_bastion || var.existing_vpc_id == ""
-      error_message = "insecure_deploy_bastion is not supported when using an existing VPC"
-    }
   }
 }
 
@@ -189,12 +185,6 @@ variable "api_ca_cert_pem" {
 variable "insecure_enable_ssm" {
   type        = bool
   description = "Enable SSM access to instances (insecure, dev only)"
-  default     = false
-}
-
-variable "insecure_deploy_bastion" {
-  type        = bool
-  description = "Deploy public bastion host for SSH access (insecure, dev only)"
   default     = false
 }
 
