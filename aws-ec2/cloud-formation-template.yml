@@ -1,3 +1,10 @@
+# This CloudFormation template is only used to grant initial IAM permissions to allow Stackforger to
+# operate in your AWS account. Creating the CloudFormation stack only creates a role for
+# Stackforger's control plane to assume, and a series of associated IAM policies. All subsequent
+# changes, such as creating instances and buckets, are performed by OpenTofu assuming the role
+# provisioned by this stack.
+#
+# See https://www.stackforger.com/docs/permissions for more information.
 AWSTemplateFormatVersion: "2010-09-09"
 Description: "Stackforger stack-scoped policies for provisioning and managing an OpenBao cluster on AWS EC2. Altering or deleting the policies may impact stack operation. To remove the CloudFormation stack, destroy and then delete the Stackforger stack in your Stackforger console."
 
