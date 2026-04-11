@@ -394,6 +394,7 @@ Resources:
               - autoscaling:DetachInstances
               - autoscaling:DetachLoadBalancerTargetGroups
               - autoscaling:DetachTrafficSources
+              - autoscaling:ResumeProcesses
               - autoscaling:SuspendProcesses
               - autoscaling:UpdateAutoScalingGroup
             Resource: "*"
