@@ -263,6 +263,7 @@ Resources:
               - ec2:ModifyVpcAttribute
               - ec2:ReleaseAddress
               - ec2:RevokeSecurityGroupEgress
+              - ec2:TerminateInstances
             Resource: "*"
             Condition:
               StringEquals:
