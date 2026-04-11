@@ -392,6 +392,7 @@ Resources:
               - autoscaling:DeleteTags
               - autoscaling:DetachLoadBalancerTargetGroups
               - autoscaling:DetachTrafficSources
+              - autoscaling:SuspendProcesses
               - autoscaling:UpdateAutoScalingGroup
             Resource: "*"
             Condition:
