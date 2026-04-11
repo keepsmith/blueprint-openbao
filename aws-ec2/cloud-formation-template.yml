@@ -390,6 +390,7 @@ Resources:
               - autoscaling:CreateOrUpdateTags
               - autoscaling:DeleteAutoScalingGroup
               - autoscaling:DeleteTags
+              - autoscaling:DetachInstances
               - autoscaling:DetachLoadBalancerTargetGroups
               - autoscaling:DetachTrafficSources
               - autoscaling:SuspendProcesses
