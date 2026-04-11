@@ -71,22 +71,6 @@ Resources:
                 iam:ResourceTag/ManagedBy: stackforger
                 iam:ResourceTag/stackforger:stack: !Ref StackID
 
-          # IAM instance roles - manage Stackforger-owned stack roles.
-          #
-          # The deploy role needs to be able to manage both the deploy and core
-          # stack roles for CloudFormation self-cleanup purposes.
-          - Sid: IAMManageStackRoles
-            Effect: Allow
-            Action:
-              - iam:DeleteRole
-              - iam:DeleteRolePolicy
-              - iam:DetachRolePolicy
-              - iam:ListAttachedRolePolicies
-              - iam:ListRolePolicies
-            Resource:
-              - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-deploy-${StackID}"
-              - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-core-${StackID}"
-
           # IAM instance roles - pass to EC2.
           #
           # Allows passing instance roles to EC2. Scoped by ARN prefix rather than
@@ -145,61 +129,40 @@ Resources:
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
-          # EC2 read-only.
+          # Read-only operations across EC2, ELB, and Auto Scaling.
           #
-          # These permissions allow Stackforger to discover and query EC2 resources in your AWS
-          # account. In general it is not possible to scope these permissions to a specific
-          # resource - this is a limitation of AWS IAM.
-          - Sid: EC2Describe
+          # Describe/List actions are not resource-level in IAM; Resource: * is required
+          # and aws:ResourceTag conditions cannot be applied.
+          - Sid: ComputeRead
             Effect: Allow
             Action:
-              - ec2:DescribeAccountAttributes
-              - ec2:DescribeAddresses
-              - ec2:DescribeAddressesAttribute
-              - ec2:DescribeAvailabilityZones
-              - ec2:DescribeEgressOnlyInternetGateways
-              - ec2:DescribeImages
-              - ec2:DescribeInstances
-              - ec2:DescribeInternetGateways
-              - ec2:DescribeLaunchTemplateVersions
-              - ec2:DescribeLaunchTemplates
-              - ec2:DescribeNatGateways
-              - ec2:DescribeNetworkAcls
-              - ec2:DescribeNetworkInterfaces
-              - ec2:DescribeRouteTables
-              - ec2:DescribeSecurityGroups
-              - ec2:DescribeSubnets
-              - ec2:DescribeVpcAttribute
-              - ec2:DescribeVpcs
+              - autoscaling:Describe*
+              - ec2:Describe*
               - ec2:GetInstanceUefiData
+              - elasticloadbalancing:Describe*
             Resource: "*"
 
-          # EC2 create resources.
+          # Create operations across EC2, ELB, and Auto Scaling.
           #
-          # Allows Stackforger to create resources, but only if they are tagged to identify them
-          # as being managed by Stackforger, and associated with this particular stack.
-          - Sid: EC2Create
+          # All created resources must be tagged to identify them as being managed by
+          # Stackforger and associated with this particular stack.
+          - Sid: ComputeCreate
             Effect: Allow
             Action:
-              - ec2:AllocateAddress
-              - ec2:CreateEgressOnlyInternetGateway
-              - ec2:CreateInternetGateway
-              - ec2:CreateLaunchTemplate
-              - ec2:CreateNatGateway
-              - ec2:CreateRouteTable
-              - ec2:CreateSecurityGroup
-              - ec2:CreateSubnet
-              - ec2:CreateVpc
+              - autoscaling:CreateAutoScalingGroup
+              - ec2:Allocate*
+              - ec2:Create*
+              - elasticloadbalancing:Create*
             Resource: "*"
             Condition:
               StringEquals:
                 aws:RequestTag/ManagedBy: stackforger
                 aws:RequestTag/stackforger:stack: !Ref StackID
 
-          # EC2 create resources inside VPC.
+          # EC2 create resources inside an existing VPC.
           #
-          # Similar to the previous group, but scoped inside a particular VPC. Again, all
-          # created resources must be tagged to identify them as being managed by Stackforger.
+          # Ensures that parent resources (VPCs, subnets, elastic IPs) used during
+          # creation are themselves managed by Stackforger.
           - Sid: EC2CreateInVpc
             Effect: Allow
             Action:
@@ -219,68 +182,43 @@ Resources:
 
           # EC2 tag resources during creation.
           #
-          # Related to the above groups, allow adding tags to newly-created resources, again
-          # matching Stackforger's usual tag format.
-          - Sid: EC2CreateTagsDuringCreation
+          # Gated on ec2:CreateAction so this cannot be used to tag existing resources.
+          - Sid: EC2CreateTags
             Effect: Allow
             Action:
               - ec2:CreateTags
             Resource: "*"
             Condition:
-              StringEquals:
-                ec2:CreateAction:
-                  - AllocateAddress
-                  - CreateEgressOnlyInternetGateway
-                  - CreateInternetGateway
-                  - CreateLaunchTemplate
-                  - CreateNatGateway
-                  - CreateRouteTable
-                  - CreateSecurityGroup
-                  - CreateSubnet
-                  - CreateVpc
-                aws:RequestTag/ManagedBy: stackforger
-                aws:RequestTag/stackforger:stack: !Ref StackID
+              StringLike:
+                ec2:CreateAction: "*"
 
-          # EC2 tag instances during launch.
+          # Manage existing resources across EC2, ELB, and Auto Scaling.
           #
-          # Separate from the above because Auto Scaling's dry-run validation of RunInstances
-          # does not include propagate-at-launch tags, so the request-tag conditions above
-          # would cause the validation to fail.
-          - Sid: EC2TagInstancesDuringLaunch
+          # Scoped to resources already tagged as being managed by Stackforger.
+          - Sid: ComputeManage
             Effect: Allow
             Action:
-              - ec2:CreateTags
-            Resource: "*"
-            Condition:
-              StringEquals:
-                ec2:CreateAction: RunInstances
-
-          # EC2 manage existing resources.
-          #
-          # Applicable only to resources created by Stackforger.
-          - Sid: EC2Manage
-            Effect: Allow
-            Action:
-              - ec2:AssociateRouteTable
-              - ec2:AttachInternetGateway
-              - ec2:AuthorizeSecurityGroupEgress
-              - ec2:AuthorizeSecurityGroupIngress
-              - ec2:CreateRoute
-              - ec2:CreateTags
-              - ec2:DeleteEgressOnlyInternetGateway
-              - ec2:DeleteInternetGateway
-              - ec2:DeleteLaunchTemplate
-              - ec2:DeleteNatGateway
-              - ec2:DeleteRouteTable
-              - ec2:DeleteSecurityGroup
-              - ec2:DeleteSubnet
-              - ec2:DeleteVpc
-              - ec2:DetachInternetGateway
-              - ec2:ModifySubnetAttribute
-              - ec2:ModifyVpcAttribute
-              - ec2:ReleaseAddress
-              - ec2:RevokeSecurityGroupEgress
-              - ec2:TerminateInstances
+              - autoscaling:Attach*
+              - autoscaling:Create*
+              - autoscaling:Delete*
+              - autoscaling:Detach*
+              - autoscaling:ResumeProcesses
+              - autoscaling:SuspendProcesses
+              - autoscaling:UpdateAutoScalingGroup
+              - ec2:Associate*
+              - ec2:Attach*
+              - ec2:Authorize*
+              - ec2:Create*
+              - ec2:Delete*
+              - ec2:Detach*
+              - ec2:Modify*
+              - ec2:Release*
+              - ec2:Revoke*
+              - ec2:Terminate*
+              - elasticloadbalancing:Add*
+              - elasticloadbalancing:Delete*
+              - elasticloadbalancing:Modify*
+              - elasticloadbalancing:Remove*
             Resource: "*"
             Condition:
               StringEquals:
@@ -289,10 +227,9 @@ Resources:
 
           # EC2 disassociate operations.
           #
-          # DisassociateAddress and DisassociateRouteTable are called with association IDs
-          # (eipassoc-*, rtbassoc-*) rather than the underlying resource IDs, so IAM cannot
-          # resolve the resource tags and aws:ResourceTag conditions always fail. These are
-          # scoped to the account rather than by tag.
+          # DisassociateAddress and DisassociateRouteTable use association IDs
+          # (eipassoc-*, rtbassoc-*) rather than resource IDs, so aws:ResourceTag conditions
+          # always fail. These cannot be ABAC-scoped.
           - Sid: EC2Disassociate
             Effect: Allow
             Action:
@@ -316,109 +253,6 @@ Resources:
               - !Sub "arn:aws:ec2:*:${AWS::AccountId}:subnet/*"
               - !Sub "arn:aws:ec2:*:${AWS::AccountId}:volume/*"
               - "arn:aws:ec2:*::image/*"
-
-          # ELB - describe operations.
-          #
-          # Describe actions are not resource-level in IAM; Resource: * is required.
-          - Sid: ELBDescribe
-            Effect: Allow
-            Action:
-              - elasticloadbalancing:DescribeListenerAttributes
-              - elasticloadbalancing:DescribeListeners
-              - elasticloadbalancing:DescribeLoadBalancerAttributes
-              - elasticloadbalancing:DescribeLoadBalancers
-              - elasticloadbalancing:DescribeTags
-              - elasticloadbalancing:DescribeTargetGroupAttributes
-              - elasticloadbalancing:DescribeTargetGroups
-              - elasticloadbalancing:DescribeTargetHealth
-            Resource: "*"
-
-          # ELB - create resources.
-          #
-          # Tofu passes default_tags in all three create calls, so RequestTag
-          # conditions are evaluated against the tags in the create request.
-          - Sid: ELBCreate
-            Effect: Allow
-            Action:
-              - elasticloadbalancing:CreateListener
-              - elasticloadbalancing:CreateLoadBalancer
-              - elasticloadbalancing:CreateTargetGroup
-            Resource: "*"
-            Condition:
-              StringEquals:
-                aws:RequestTag/ManagedBy: stackforger
-                aws:RequestTag/stackforger:stack: !Ref StackID
-
-          # ELB — manage existing resources.
-          - Sid: ELBManage
-            Effect: Allow
-            Action:
-              - elasticloadbalancing:AddTags
-              - elasticloadbalancing:DeleteListener
-              - elasticloadbalancing:DeleteLoadBalancer
-              - elasticloadbalancing:DeleteTargetGroup
-              - elasticloadbalancing:ModifyListener
-              - elasticloadbalancing:ModifyLoadBalancerAttributes
-              - elasticloadbalancing:ModifyTargetGroup
-              - elasticloadbalancing:ModifyTargetGroupAttributes
-              - elasticloadbalancing:RemoveTags
-            Resource: "*"
-            Condition:
-              StringEquals:
-                aws:ResourceTag/ManagedBy: stackforger
-                aws:ResourceTag/stackforger:stack: !Ref StackID
-
-          # Auto Scaling - describe operations.
-          #
-          # Describe actions are not resource-level in IAM.
-          - Sid: ASGDescribe
-            Effect: Allow
-            Action:
-              - autoscaling:DescribeAutoScalingGroups
-              - autoscaling:DescribeAutoScalingInstances
-              - autoscaling:DescribeLifecycleHooks
-              - autoscaling:DescribeLoadBalancerTargetGroups
-              - autoscaling:DescribeNotificationConfigurations
-              - autoscaling:DescribePolicies
-              - autoscaling:DescribeScalingActivities
-              - autoscaling:DescribeScheduledActions
-              - autoscaling:DescribeTrafficSources
-              - autoscaling:DescribeWarmPool
-            Resource: "*"
-
-          # Auto Scaling - create.
-          #
-          # Tofu passes default_tags in CreateAutoScalingGroup.
-          - Sid: ASGCreate
-            Effect: Allow
-            Action:
-              - autoscaling:CreateAutoScalingGroup
-            Resource: "*"
-            Condition:
-              StringEquals:
-                aws:RequestTag/ManagedBy: stackforger
-                aws:RequestTag/stackforger:stack: !Ref StackID
-
-          # Auto Scaling - manage existing.
-          - Sid: ASGManage
-            Effect: Allow
-            Action:
-              - autoscaling:AttachLoadBalancerTargetGroups
-              - autoscaling:AttachTrafficSources
-              - autoscaling:CreateOrUpdateTags
-              - autoscaling:DeleteAutoScalingGroup
-              - autoscaling:DeleteTags
-              - autoscaling:DetachInstances
-              - autoscaling:DetachLoadBalancerTargetGroups
-              - autoscaling:DetachTrafficSources
-              - autoscaling:ResumeProcesses
-              - autoscaling:SuspendProcesses
-              - autoscaling:UpdateAutoScalingGroup
-            Resource: "*"
-            Condition:
-              StringEquals:
-                aws:ResourceTag/ManagedBy: stackforger
-                aws:ResourceTag/stackforger:stack: !Ref StackID
 
   PolicyS3:
     Type: AWS::IAM::ManagedPolicy
@@ -452,78 +286,26 @@ Resources:
               - !Sub "arn:aws:s3:::stackforger-agent-state-${StackID}-*"
               - !Sub "arn:aws:s3:::stackforger-stack-state-${StackID}-*"
 
-          # S3 - stack state bucket object access.
+          # S3 - manage stack buckets and objects.
           #
-          # Allows the Tofu S3 backend to read and write the state file and lock object.
-          #
-          # This bucket is created outside of the Tofu lifecycle for obvious reasons.
-          - Sid: S3StateBucketObjects
-            Effect: Allow
-            Action:
-              - s3:DeleteObject
-              - s3:DeleteObjectVersion
-              - s3:GetObject
-              - s3:ListBucket
-              - s3:PutObject
-            Resource:
-              - !Sub "arn:aws:s3:::stackforger-stack-state-${StackID}-*"
-              - !Sub "arn:aws:s3:::stackforger-stack-state-${StackID}-*/*"
-
-          # S3 - object-level access for managed buckets.
-          #
-          # Required so Tofu can read, write and delete objects (including versioned
-          # objects) in the buckets it manages. Mirrors S3StateBucketObjects but for
-          # the three buckets that are created within the Tofu lifecycle.
-          - Sid: S3ManageBucketObjects
-            Effect: Allow
-            Action:
-              - s3:DeleteObject
-              - s3:DeleteObjectVersion
-              - s3:GetObject
-              - s3:PutObject
-            Resource:
-              - !Sub "arn:aws:s3:::openbao-audit-logs-${StackID}-*/*"
-              - !Sub "arn:aws:s3:::openbao-snapshots-${StackID}-*/*"
-              - !Sub "arn:aws:s3:::stackforger-agent-state-${StackID}-*/*"
-
-          # S3 - manage stack buckets.
-          #
-          # Many of these permissions are required for OpenTofu lifecycle checks only. It may be
-          # possible to prune them, but given they are scoped tightly to specific resources it seems
-          # acceptable as-is.
-          #
-          # TODO: can use use ABAC here?
+          # Scoped to specific bucket name prefixes tied to the stack ID.
+          # S3 does not support ABAC via resource tags, so ARN-based scoping is used instead.
           - Sid: S3ManageBuckets
             Effect: Allow
             Action:
-              - s3:DeleteBucket
-              - s3:DeleteBucketPolicy
-              - s3:GetAccelerateConfiguration
-              - s3:GetBucketAcl
-              - s3:GetBucketCORS
-              - s3:GetBucketLogging
-              - s3:GetBucketObjectLockConfiguration
-              - s3:GetBucketPolicy
-              - s3:GetBucketPublicAccessBlock
-              - s3:GetBucketRequestPayment
-              - s3:GetBucketTagging
-              - s3:GetBucketVersioning
-              - s3:GetBucketWebsite
-              - s3:GetEncryptionConfiguration
-              - s3:GetLifecycleConfiguration
-              - s3:GetReplicationConfiguration
-              - s3:ListBucket
-              - s3:ListBucketVersions
-              - s3:PutBucketPolicy
-              - s3:PutBucketPublicAccessBlock
-              - s3:PutBucketTagging
-              - s3:PutBucketVersioning
-              - s3:PutEncryptionConfiguration
+              - s3:Delete*
+              - s3:Get*
+              - s3:List*
+              - s3:Put*
             Resource:
               - !Sub "arn:aws:s3:::openbao-audit-logs-${StackID}-*"
+              - !Sub "arn:aws:s3:::openbao-audit-logs-${StackID}-*/*"
               - !Sub "arn:aws:s3:::openbao-snapshots-${StackID}-*"
+              - !Sub "arn:aws:s3:::openbao-snapshots-${StackID}-*/*"
               - !Sub "arn:aws:s3:::stackforger-agent-state-${StackID}-*"
+              - !Sub "arn:aws:s3:::stackforger-agent-state-${StackID}-*/*"
               - !Sub "arn:aws:s3:::stackforger-stack-state-${StackID}-*"
+              - !Sub "arn:aws:s3:::stackforger-stack-state-${StackID}-*/*"
 
   PolicyKMS:
     Type: AWS::IAM::ManagedPolicy
