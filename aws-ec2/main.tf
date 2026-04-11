@@ -7,7 +7,7 @@ provider "aws" {
     content {
       role_arn     = var.customer_role
       external_id  = var.customer_external_id
-      session_name = "stackforger-control-plane"
+      session_name = "stackforger-deploy"
       duration     = "1h"
     }
   }

@@ -71,6 +71,22 @@ Resources:
                 iam:ResourceTag/ManagedBy: stackforger
                 iam:ResourceTag/stackforger:stack: !Ref StackID
 
+          # IAM instance roles - manage Stackforger-owned stack roles.
+          #
+          # The deploy role needs to be able to manage both the deploy and core
+          # stack roles for CloudFormation self-cleanup purposes.
+          - Sid: IAMManageStackRoles
+            Effect: Allow
+            Action:
+              - iam:DeleteRole
+              - iam:DeleteRolePolicy
+              - iam:DetachRolePolicy
+              - iam:ListAttachedRolePolicies
+              - iam:ListRolePolicies
+            Resource:
+              - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-deploy-${StackID}"
+              - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-core-${StackID}"
+
           # IAM instance roles - pass to EC2.
           #
           # Allows passing instance roles to EC2. Scoped by ARN prefix rather than
@@ -601,17 +617,6 @@ Resources:
               - cloudformation:DescribeStacks
               - cloudformation:GetTemplate
             Resource: !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/stackforger-stack-${StackID}/*"
-          # Self-cleanup: grants the permissions CloudFormation needs to delete this
-          # role when the CF stack is deleted. Scoped to the role's own ARN.
-          - Sid: SelfCleanupRole
-            Effect: Allow
-            Action:
-              - iam:DeleteRole
-              - iam:DeleteRolePolicy
-              - iam:DetachRolePolicy
-              - iam:ListAttachedRolePolicies
-              - iam:ListRolePolicies
-            Resource: !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-${StackID}"
           # Self-cleanup: grants the permissions CloudFormation needs to delete the
           # managed policies in this CF stack.
           - Sid: SelfCleanupPolicies
@@ -624,10 +629,10 @@ Resources:
               - iam:ListPolicyVersions
             Resource: !Sub "arn:aws:iam::${AWS::AccountId}:policy/stackforger-stack-${StackID}-*"
 
-  StackforgerStackRole:
+  StackforgerStackDeployRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub "stackforger-stack-${StackID}"
+      RoleName: !Sub "stackforger-stack-deploy-${StackID}"
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -650,10 +655,99 @@ Resources:
           Value: "stackforger"
         - Key: "stackforger:stack"
           Value: !Ref StackID
+
+  StackforgerStackCoreRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "stackforger-stack-core-${StackID}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref PrincipalARN
+            Action: "sts:AssumeRole"
+            Condition:
+              StringEquals:
+                "sts:ExternalId": !Ref StackID
+      Policies:
+        - PolicyName: core
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # STS identity check.
+              - Sid: STSCallerIdentity
+                Effect: Allow
+                Action:
+                  - sts:GetCallerIdentity
+                Resource: "*"
+
+              # Read this role to check whether the CF template is up to date.
+              - Sid: IAMGetSelf
+                Effect: Allow
+                Action:
+                  - iam:GetRole
+                Resource:
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-core-${StackID}"
+
+              # Pre-delete both roles before CF DeleteStack, since CF cannot assume
+              # either role to clean it up itself.
+              - Sid: IAMCleanupRoles
+                Effect: Allow
+                Action:
+                  - iam:DeleteRole
+                  - iam:DeleteRolePolicy
+                  - iam:DetachRolePolicy
+                  - iam:ListAttachedRolePolicies
+                  - iam:ListRolePolicies
+                Resource:
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-deploy-${StackID}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-core-${StackID}"
+
+              # Delete managed policies as part of CF DeleteStack.
+              - Sid: IAMCleanupPolicies
+                Effect: Allow
+                Action:
+                  - iam:DeletePolicy
+                  - iam:DeletePolicyVersion
+                  - iam:GetPolicy
+                  - iam:GetPolicyVersion
+                  - iam:ListPolicyVersions
+                Resource:
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:policy/stackforger-stack-${StackID}-*"
+
+              # Discover customer VPC/subnet topology for network onboarding.
+              - Sid: EC2Describe
+                Effect: Allow
+                Action:
+                  - ec2:DescribeVpcs
+                  - ec2:DescribeSubnets
+                  - ec2:DescribeRouteTables
+                  - ec2:DescribeNatGateways
+                Resource: "*"
+
+              # Update the permissions CF stack and delete it during stack removal.
+              - Sid: CloudFormation
+                Effect: Allow
+                Action:
+                  - cloudformation:CreateChangeSet
+                  - cloudformation:DeleteStack
+                  - cloudformation:DescribeStacks
+                  - cloudformation:GetTemplate
+                Resource:
+                  - !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/stackforger-stack-${StackID}/*"
+      Tags:
+        - Key: "ManagedBy"
+          Value: "stackforger"
+        - Key: "stackforger:stack"
+          Value: !Ref StackID
         - Key: "stackforger:cf-template-content-sha"
           Value: !Ref CFTemplateContentSHA
 
 Outputs:
-  RoleARN:
-    Description: "ARN of the stack-scoped IAM role"
-    Value: !GetAtt StackforgerStackRole.Arn
+  DeployRoleARN:
+    Description: "ARN of the deploy IAM role (assumed by the Stackforger worker)"
+    Value: !GetAtt StackforgerStackDeployRole.Arn
+  CoreRoleARN:
+    Description: "ARN of the core IAM role (assumed by the Stackforger web process)"
+    Value: !GetAtt StackforgerStackCoreRole.Arn
