@@ -143,6 +143,7 @@ Resources:
               - ec2:DescribeAvailabilityZones
               - ec2:DescribeEgressOnlyInternetGateways
               - ec2:DescribeImages
+              - ec2:DescribeInstances
               - ec2:DescribeInternetGateways
               - ec2:DescribeLaunchTemplateVersions
               - ec2:DescribeLaunchTemplates
