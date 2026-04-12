@@ -1,8 +1,8 @@
 # This CloudFormation template is only used to grant initial IAM permissions to allow Stackforger to
-# operate in your AWS account. Creating the CloudFormation stack only creates a role for
+# operate in your AWS account. Creating the CloudFormation stack only creates scoped roles for
 # Stackforger's control plane to assume, and a series of associated IAM policies. All subsequent
-# changes, such as creating instances and buckets, are performed by OpenTofu assuming the role
-# provisioned by this stack.
+# changes, such as creating instances and buckets, are performed by the control plane, usually
+# running OpenTofu, assuming the roles provisioned by this stack.
 #
 # See https://www.stackforger.com/docs/permissions for more information.
 AWSTemplateFormatVersion: "2010-09-09"
@@ -20,6 +20,11 @@ Parameters:
     Description: "The content SHA of the CloudFormation template file. Used for detecting updates to the template schema. Do not edit."
 
 Resources:
+  # Policy that defines permitted IAM and STS actions. Please verify this section with particular
+  # care.
+  #
+  # All permitted actions are scoped using ABAC (attribute-based access control, or tag constraints)
+  # to ensure that they are only applicable against resources or roles managed by Stackforger.
   PolicyIAMSTS:
     Type: AWS::IAM::ManagedPolicy
     Properties:
@@ -28,9 +33,6 @@ Resources:
         Version: "2012-10-17"
         Statement:
           # IAM instance roles - create.
-          #
-          # Allows Stackforger to create IAM roles and instance profiles for OpenBao
-          # EC2 instances, provided they are tagged as managed by this stack.
           - Sid: IAMCreateRoles
             Effect: Allow
             Action:
@@ -45,9 +47,6 @@ Resources:
                 aws:RequestTag/stackforger:stack: !Ref StackID
 
           # IAM instance roles - manage existing.
-          #
-          # Allows Stackforger to manage existing IAM roles and instance profiles
-          # belonging to this stack, identified by their resource tags.
           - Sid: IAMManageRoles
             Effect: Allow
             Action:
@@ -73,9 +72,8 @@ Resources:
 
           # IAM instance roles - pass to EC2.
           #
-          # Allows passing instance roles to EC2. Scoped by ARN prefix rather than
-          # resource tags: iam:ResourceTag condition keys are not populated when
-          # iam:PassRole is evaluated implicitly inside ec2:RunInstances.
+          # Constained by ARN prefix rather than resource tags: iam:ResourceTag condition keys are
+          # not populated when iam:PassRole is evaluated implicitly inside ec2:RunInstances.
           - Sid: IAMPassRole
             Effect: Allow
             Action:
@@ -116,12 +114,16 @@ Resources:
                   - autoscaling.amazonaws.com
 
           # STS identity.
+          #
+          # Allow the role to query its own identity.
           - Sid: STSCallerIdentity
             Effect: Allow
             Action:
               - sts:GetCallerIdentity
             Resource: "*"
 
+
+  # Policy to define permitted compute actions related to services such as EC2, ELB and ASG.
   PolicyCompute:
     Type: AWS::IAM::ManagedPolicy
     Properties:
@@ -131,8 +133,8 @@ Resources:
         Statement:
           # Read-only operations across EC2, ELB, and Auto Scaling.
           #
-          # Describe/List actions are not resource-level in IAM; Resource: * is required
-          # and aws:ResourceTag conditions cannot be applied.
+          # Describe/List actions are not resource-level in IAM. Resource: * is required and
+          # aws:ResourceTag conditions cannot be applied.
           - Sid: ComputeRead
             Effect: Allow
             Action:
@@ -143,9 +145,6 @@ Resources:
             Resource: "*"
 
           # Create operations across EC2, ELB, and Auto Scaling.
-          #
-          # All created resources must be tagged to identify them as being managed by
-          # Stackforger and associated with this particular stack.
           - Sid: ComputeCreate
             Effect: Allow
             Action:
