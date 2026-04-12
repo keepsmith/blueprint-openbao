@@ -20,15 +20,14 @@ Parameters:
     Description: "The content SHA of the CloudFormation template file. Used for detecting updates to the template schema. Do not edit."
 
 Resources:
-  # Policy that defines permitted IAM and STS actions. Please verify this section with particular
-  # care.
+  # Policy that defines permitted IAM actions. Please review this section with particular care.
   #
   # All permitted actions are scoped using ABAC (attribute-based access control, or tag constraints)
   # to ensure that they are only applicable against resources or roles managed by Stackforger.
-  PolicyIAMSTS:
+  PolicyIAM:
     Type: AWS::IAM::ManagedPolicy
     Properties:
-      ManagedPolicyName: !Sub "stackforger-stack-${StackID}-iam-sts"
+      ManagedPolicyName: !Sub "stackforger-stack-${StackID}-iam"
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -112,16 +111,6 @@ Resources:
                 iam:AWSServiceName:
                   - elasticloadbalancing.amazonaws.com
                   - autoscaling.amazonaws.com
-
-          # STS identity.
-          #
-          # Allow the role to query its own identity.
-          - Sid: STSCallerIdentity
-            Effect: Allow
-            Action:
-              - sts:GetCallerIdentity
-            Resource: "*"
-
 
   # Policy to define permitted compute actions related to services such as EC2, ELB and ASG.
   PolicyCompute:
@@ -425,7 +414,7 @@ Resources:
               StringEquals:
                 "sts:ExternalId": !Ref StackID
       ManagedPolicyArns:
-        - !Ref PolicyIAMSTS
+        - !Ref PolicyIAM
         - !Ref PolicyCompute
         - !Ref PolicyS3
         - !Ref PolicyKMS
@@ -456,13 +445,6 @@ Resources:
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
-              # STS identity check.
-              - Sid: STSCallerIdentity
-                Effect: Allow
-                Action:
-                  - sts:GetCallerIdentity
-                Resource: "*"
-
               # Read this role to check whether the CF template is up to date.
               - Sid: IAMGetSelf
                 Effect: Allow
