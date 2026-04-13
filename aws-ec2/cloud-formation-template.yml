@@ -171,6 +171,7 @@ Resources:
           # EC2 tag resources during creation.
           #
           # Gated on ec2:CreateAction so this cannot be used to tag existing resources.
+          # Tag keys are restricted to ManagedBy and stackforger:* prefixed keys.
           - Sid: EC2CreateTags
             Effect: Allow
             Action:
@@ -179,6 +180,11 @@ Resources:
             Condition:
               StringLike:
                 ec2:CreateAction: "*"
+              ForAllValues:StringLike:
+                aws:TagKeys:
+                  - ManagedBy
+                  - Name
+                  - stackforger:*
 
           # Manage existing resources across EC2, ELB, and Auto Scaling.
           #
