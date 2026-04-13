@@ -268,12 +268,6 @@ resource "aws_iam_role_policy" "openbao" {
   })
 }
 
-resource "aws_iam_role_policy_attachment" "ssm" {
-  count      = var.insecure_enable_ssm ? 1 : 0
-  role       = aws_iam_role.openbao.name
-  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
-}
-
 resource "aws_iam_instance_profile" "openbao" {
   name = "stackforger-openbao-instance-profile-${var.stack_id_short}"
   role = aws_iam_role.openbao.name

@@ -182,12 +182,6 @@ variable "api_ca_cert_pem" {
 # The following variables enable potentially insecure configuration and should only be enabled in development or test
 # environments.
 
-variable "insecure_enable_ssm" {
-  type        = bool
-  description = "Enable SSM access to instances (insecure, dev only)"
-  default     = false
-}
-
 variable "insecure_install_tailscale" {
   type        = bool
   description = "Install Tailscale agent for remote access (insecure, dev only)"

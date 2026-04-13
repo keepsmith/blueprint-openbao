@@ -79,22 +79,6 @@ Resources:
               - iam:PassRole
             Resource: !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-openbao-*"
 
-          # IAM instance roles - attach SSM managed policy.
-          #
-          # SSM access policy is not attached by default in production.
-          # TODO: extract this to a "break glass" feature, remove from the default policy.
-          - Sid: IAMAttachSSMPolicy
-            Effect: Allow
-            Action:
-              - iam:AttachRolePolicy
-              - iam:DetachRolePolicy
-            Resource: "*"
-            Condition:
-              StringEquals:
-                iam:ResourceTag/ManagedBy: stackforger
-                iam:ResourceTag/stackforger:stack: !Ref StackID
-                iam:PolicyARN: "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
-
           # IAM service-linked roles.
           #
           # Required for ELB and Auto Scaling to create their service-linked roles on

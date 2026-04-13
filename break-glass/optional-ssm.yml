@@ -1,0 +1,29 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: "Break-glass: grants Stackforger's deploy role permission to enable SSM access on OpenBao nodes for the specified stack."
+
+Parameters:
+  StackID:
+    Type: String
+    Description: "The Stackforger stack short ID. Must match the stack for which SSM access is being enabled."
+
+Resources:
+  SSMCapabilityPolicy:
+    Type: AWS::IAM::Policy
+    Properties:
+      PolicyName: !Sub "stackforger-stack-${StackID}-ssm-break-glass"
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: IAMAttachSSMPolicy
+            Effect: Allow
+            Action:
+              - iam:AttachRolePolicy
+              - iam:DetachRolePolicy
+            Resource: "*"
+            Condition:
+              StringEquals:
+                iam:ResourceTag/ManagedBy: stackforger
+                iam:ResourceTag/stackforger:stack: !Ref StackID
+                iam:PolicyARN: "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+      Roles:
+        - !Sub "stackforger-stack-deploy-${StackID}"
