@@ -227,8 +227,12 @@ Resources:
 
           # EC2 run instances.
           #
-          # TODO: It does not seem to be possible to define a cross-account account ID for images,
-          # but it may be possible to scope this more tightly.
+          # It is necessary to allow launching in any VPC to allow placing OpenBao clusters in
+          # pre-existing VPCs, although it may be possible to pass an existing VPC ID as a parameter
+          # in order to scope to an explicitly chosen VPC.
+          #
+          # Scoping to particular images (i.e. those published by Stackforger) probably isn't useful
+          # because it doesn't constrict the images that Stackforger can publish.
           - Sid: EC2RunInstances
             Effect: Allow
             Action:
