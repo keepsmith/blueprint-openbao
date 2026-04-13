@@ -376,33 +376,6 @@ Resources:
               - route53:UpdateHostedZoneComment
             Resource: "arn:aws:route53:::hostedzone/*"
 
-  PolicySelfManage:
-    Type: AWS::IAM::ManagedPolicy
-    Properties:
-      ManagedPolicyName: !Sub "stackforger-stack-${StackID}-self-manage"
-      PolicyDocument:
-        Version: "2012-10-17"
-        Statement:
-          - Sid: CloudFormation
-            Effect: Allow
-            Action:
-              - cloudformation:CreateChangeSet
-              - cloudformation:DeleteStack
-              - cloudformation:DescribeStacks
-              - cloudformation:GetTemplate
-            Resource: !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/stackforger-stack-${StackID}/*"
-          # Self-cleanup: grants the permissions CloudFormation needs to delete the
-          # managed policies in this CF stack.
-          - Sid: SelfCleanupPolicies
-            Effect: Allow
-            Action:
-              - iam:DeletePolicy
-              - iam:DeletePolicyVersion
-              - iam:GetPolicy
-              - iam:GetPolicyVersion
-              - iam:ListPolicyVersions
-            Resource: !Sub "arn:aws:iam::${AWS::AccountId}:policy/stackforger-stack-${StackID}-*"
-
   StackforgerStackDeployRole:
     Type: AWS::IAM::Role
     Properties:
@@ -423,7 +396,6 @@ Resources:
         - !Ref PolicyS3
         - !Ref PolicyKMS
         - !Ref PolicyRoute53
-        - !Ref PolicySelfManage
       Tags:
         - Key: "ManagedBy"
           Value: "stackforger"
