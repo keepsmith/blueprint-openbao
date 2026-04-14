@@ -79,6 +79,22 @@ Resources:
               - iam:PassRole
             Resource: !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-openbao-*"
 
+          # IAM instance roles - detach SSM managed policy.
+          #
+          # Allow the control plane to detach SSM policies from EC2 instance roles. This allows the
+          # control plane to cleanup break-glass policies that have been applied manually by
+          # customers. There is no ability to attach the role.
+          - Sid: IAMDetachSSMPolicy
+            Effect: Allow
+            Action:
+              - iam:DetachRolePolicy
+            Resource: "*"
+            Condition:
+              StringEquals:
+                iam:ResourceTag/ManagedBy: stackforger
+                iam:ResourceTag/stackforger:stack: !Ref StackID
+                iam:PolicyARN: "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+
           # IAM service-linked roles.
           #
           # Required for ELB and Auto Scaling to create their service-linked roles on
