@@ -168,6 +168,17 @@ Resources:
                 aws:ResourceTag/ManagedBy: stackforger
                 aws:ResourceTag/stackforger:stack: !Ref StackID
 
+          # Allow creating security groups in externally-managed VPCs.
+          #
+          # Unlike EC2CreateInVpc, no tag condition is placed on the VPC resource since
+          # externally-managed VPCs will not carry Stackforger tags.
+          - Sid: EC2CreateSecurityGroupInVpc
+            Effect: Allow
+            Action:
+              - ec2:CreateSecurityGroup
+            Resource:
+              - !Sub "arn:aws:ec2:*:${AWS::AccountId}:vpc/*"
+
           # EC2 tag resources during creation.
           #
           # Gated on ec2:CreateAction so this cannot be used to tag existing resources.
