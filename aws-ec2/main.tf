@@ -45,10 +45,10 @@ data "aws_ami" "openbao" {
 
   filter {
     name   = "name"
-    values = ["stackforger-alpha-*"]
+    values = [var.base_ami_name_filter]
   }
 
-  owners = ["500234531319"] # stackforger-commons
+  owners = [var.stackforger_aws_account_id]
 }
 
 data "aws_availability_zones" "available" {

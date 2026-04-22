@@ -4,6 +4,16 @@ variable "region" {
   default     = "eu-west-1"
 }
 
+variable "stackforger_aws_account_id" {
+  type        = string
+  description = "Stackforger's AWS account ID"
+}
+
+variable "base_ami_name_filter" {
+  type        = string
+  description = "EC2 AMI name filter for base image"
+}
+
 variable "existing_vpc_id" {
   type        = string
   description = "ID of an existing VPC to deploy into. If empty, a new VPC will be created."
