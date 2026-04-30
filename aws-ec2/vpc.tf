@@ -2,6 +2,10 @@ data "aws_availability_zones" "available" {
   state = "available"
 }
 
+data "aws_vpc" "this" {
+  id = local.vpc_id
+}
+
 resource "aws_vpc" "this" {
   count = local.using_existing_vpc ? 0 : 1
 
@@ -105,13 +109,12 @@ resource "aws_security_group" "openbao" {
   name   = "openbao-${var.stack_id_short}"
   vpc_id = local.vpc_id
 
-  # OpenBao listener (TODO: tighten)
   ingress {
     description = "OpenBao listener"
     from_port   = 8200
     to_port     = 8200
     protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = [data.aws_vpc.this.cidr_block]
   }
 
   ingress {
@@ -122,7 +125,6 @@ resource "aws_security_group" "openbao" {
     self        = true
   }
 
-  # Outbound (TODO: review)
   egress {
     from_port        = 0
     to_port          = 0
