@@ -118,6 +118,12 @@ variable "openbao_internal_hostname" {
   default     = "vault"
 }
 
+variable "openbao_log_level" {
+  type        = string
+  description = "Log level for OpenBao server process"
+  default     = "info"
+}
+
 variable "assume_customer_role" {
   type        = bool
   description = "Whether to assume a customer role"

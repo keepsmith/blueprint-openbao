@@ -122,6 +122,7 @@ resource "aws_launch_template" "openbao" {
       openbao_dns_name                     = local.openbao_internal_fqdn
       openbao_github_deb_path              = var.openbao_github_deb_path
       openbao_instance_role_arn            = aws_iam_role.openbao.arn
+      openbao_log_level                    = var.openbao_log_level
       openbao_recovery_shares              = var.openbao_recovery_shares
       openbao_recovery_threshold           = var.openbao_recovery_threshold
       openbao_root_credentials_secret_name = var.openbao_root_credentials_secret_name,
