@@ -52,8 +52,8 @@ mount_volume /dev/xvdg /opt/openbao
 
 cd /tmp
 
-curl --retry 5 --retry-delay 5 --retry-all-errors --fail --silent --show-error --location --output stackforger-bootstrap "${bootstrap_url}"
-curl --retry 5 --retry-delay 5 --retry-all-errors --fail --silent --show-error --location --output stackforger-bootstrap.sig "${bootstrap_url}.sig"
+curl --retry 25 --retry-delay 10 --retry-all-errors --fail --silent --show-error --location --output stackforger-bootstrap "${bootstrap_url}"
+curl --retry 25 --retry-delay 10 --retry-all-errors --fail --silent --show-error --location --output stackforger-bootstrap.sig "${bootstrap_url}.sig"
 
 GPG_HOME=$(mktemp -d)
 chmod 700 "$GPG_HOME"
