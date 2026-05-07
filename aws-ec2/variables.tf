@@ -195,22 +195,6 @@ variable "api_ca_cert_pem" {
   default     = ""
 }
 
-# The following variables enable potentially insecure configuration and should only be enabled in development or test
-# environments.
-
-variable "insecure_install_tailscale" {
-  type        = bool
-  description = "Install Tailscale agent for remote access (insecure, dev only)"
-  default     = false
-}
-
-variable "insecure_tailscale_auth_key" {
-  type        = string
-  description = "Tailscale auth key for unattended installation (insecure, dev only)"
-  default     = ""
-  sensitive   = true
-}
-
 variable "openbao_recovery_shares" {
   type        = number
   description = "Number of shares of the recovery key"
@@ -253,4 +237,20 @@ variable "openbao_raft_autopilot_dead_server_last_contact_threshold" {
   type        = string
   description = "OpenBao raft autopilot dead server last contact threshold"
   default     = "10m"
+}
+
+# The following variables are only used in non-production builds of the Stackforger agent and bootstrap binaries.
+# Production builds ignore these variables, even if they are set.
+
+variable "insecure_install_tailscale" {
+  type        = bool
+  description = "Install Tailscale agent for remote access (insecure, dev only)"
+  default     = false
+}
+
+variable "insecure_tailscale_auth_key" {
+  type        = string
+  description = "Tailscale auth key for unattended installation (insecure, dev only)"
+  default     = ""
+  sensitive   = true
 }
