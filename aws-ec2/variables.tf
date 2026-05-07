@@ -242,3 +242,15 @@ variable "openbao_audit_logs_bucket_name" {
   type        = string
   description = "S3 bucket name for storing OpenBao audit logs, must be account-regional namespace format"
 }
+
+variable "openbao_raft_autopilot_min_quorum" {
+  type        = number
+  description = "OpenBao raft autopilot min quorum"
+  default     = 3
+}
+
+variable "openbao_raft_autopilot_dead_server_last_contact_threshold" {
+  type        = string
+  description = "OpenBao raft autopilot dead server last contact threshold"
+  default     = "10m"
+}
