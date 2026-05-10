@@ -212,6 +212,11 @@ variable "openbao_root_credentials_secret_name" {
   description = "Name of the AWS SecretManager secret in which to store the root and recovery tokens"
 }
 
+variable "kms_seal_key_arn" {
+  type        = string
+  description = "ARN of the KMS auto-unseal key, created by the install-step CloudFormation stack"
+}
+
 variable "agent_state_bucket_name" {
   type        = string
   description = "S3 bucket name for agent state, must be account-regional namespace format"

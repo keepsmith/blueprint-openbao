@@ -46,7 +46,7 @@ resource "aws_iam_role_policy" "openbao" {
           "kms:Decrypt",
           "kms:DescribeKey",
         ]
-        Resource = aws_kms_key.openbao_seal.arn
+        Resource = var.kms_seal_key_arn
       },
       {
         Sid      = "S3StateBucket"
@@ -114,7 +114,7 @@ resource "aws_launch_template" "openbao" {
       audit_logs_bucket_name                                    = var.openbao_audit_logs_bucket_name
       bootstrap_url                                             = var.bootstrap_url
       insecure_install_tailscale                                = var.insecure_install_tailscale
-      kms_seal_key_arn                                          = aws_kms_key.openbao_seal.arn
+      kms_seal_key_arn                                          = var.kms_seal_key_arn
       mtls_client_cert_pem                                      = tls_locally_signed_cert.mtls_client.cert_pem
       mtls_client_key_pem                                       = tls_private_key.mtls_client.private_key_pem
       openbao_ca_cert_pem                                       = tls_self_signed_cert.openbao_ca.cert_pem

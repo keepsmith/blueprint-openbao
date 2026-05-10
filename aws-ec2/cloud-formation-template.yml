@@ -1,12 +1,12 @@
-# This CloudFormation template is only used to grant initial IAM permissions to allow Stackforger to
-# operate in your AWS account. Creating the CloudFormation stack only creates scoped roles for
-# Stackforger's control plane to assume, and a series of associated IAM policies. All subsequent
-# changes, such as creating instances and buckets, are performed by the control plane, usually
-# running OpenTofu, assuming the roles provisioned by this stack.
+# This CloudFormation template grants initial IAM permissions to allow Stackforger to
+# operate in your AWS account, and provisions the persistent AWS resources that survive
+# the deploy/undeploy lifecycle (S3 buckets and KMS auto-unseal key). All ephemeral
+# resources such as EC2 instances, VPCs, and load balancers are managed by the control
+# plane via OpenTofu, assuming the roles provisioned by this stack.
 #
 # See https://www.stackforger.com/docs/permissions for more information.
 AWSTemplateFormatVersion: "2010-09-09"
-Description: "Stackforger stack-scoped policies for provisioning and managing an OpenBao cluster on AWS EC2. Altering or deleting the policies may impact stack operation. To remove the CloudFormation stack, destroy and then delete the Stackforger stack in your Stackforger console."
+Description: "Stackforger stack-scoped policies and persistent resources for an OpenBao cluster on AWS EC2. Altering or deleting these resources may impact OpenBao operation. To safely remove the CloudFormation stack, uninstall the Stackforger stack in your Stackforger console."
 
 Parameters:
   StackID:
@@ -279,22 +279,6 @@ Resources:
               - s3:ListAllMyBuckets
             Resource: "*"
 
-          # S3 - create stack buckets.
-          #
-          # Scoped to specific resources, but it may be possible to use ABAC here, CreateBucket
-          # seems to accept passing tags.
-          #
-          # https://docs.aws.amazon.com/AmazonS3/latest/API/API_CreateBucket.html#API_CreateBucket_RequestSyntax
-          - Sid: S3CreateBuckets
-            Effect: Allow
-            Action:
-              - s3:CreateBucket
-            Resource:
-              - !Sub "arn:aws:s3:::openbao-audit-logs-${StackID}-*"
-              - !Sub "arn:aws:s3:::openbao-snapshots-${StackID}-*"
-              - !Sub "arn:aws:s3:::stackforger-agent-state-${StackID}-*"
-              - !Sub "arn:aws:s3:::stackforger-stack-state-${StackID}-*"
-
           # S3 - manage stack buckets and objects.
           #
           # Scoped to specific bucket name prefixes tied to the stack ID.
@@ -323,19 +307,6 @@ Resources:
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
-          # KMS - create key.
-          #
-          # Used to create unseal key, snapshot encryption key, etc.
-          - Sid: KMSCreateKey
-            Effect: Allow
-            Action:
-              - kms:CreateKey
-            Resource: "*"
-            Condition:
-              StringEquals:
-                aws:RequestTag/ManagedBy: stackforger
-                aws:RequestTag/stackforger:stack: !Ref StackID
-
           # KMS - manage keys.
           #
           # All scoped via ABAC.
@@ -346,7 +317,6 @@ Resources:
               - kms:GetKeyPolicy
               - kms:GetKeyRotationStatus
               - kms:ListResourceTags
-              - kms:ScheduleKeyDeletion
               - kms:TagResource
             Resource: "*"
             Condition:
@@ -393,6 +363,21 @@ Resources:
               - route53:UpdateHostedZoneComment
             Resource: "arn:aws:route53:::hostedzone/*"
 
+  # Allows the deploy role to read this CloudFormation stack's outputs to retrieve
+  # persistent resource identifiers (bucket names, KMS key ARN) at deploy time.
+  PolicyCloudFormation:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub "stackforger-stack-${StackID}-cloudformation"
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: CloudFormationDescribeStack
+            Effect: Allow
+            Action:
+              - cloudformation:DescribeStacks
+            Resource: !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/stackforger-stack-${StackID}/*"
+
   StackforgerStackDeployRole:
     Type: AWS::IAM::Role
     Properties:
@@ -413,6 +398,7 @@ Resources:
         - !Ref PolicyS3
         - !Ref PolicyKMS
         - !Ref PolicyRoute53
+        - !Ref PolicyCloudFormation
       Tags:
         - Key: "ManagedBy"
           Value: "stackforger"
@@ -492,6 +478,38 @@ Resources:
                   - cloudformation:GetTemplate
                 Resource:
                   - !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/stackforger-stack-${StackID}/*"
+
+              # Empty and delete persistent S3 buckets when the stack is uninstalled
+              # with the delete-storage option.
+              - Sid: S3DeleteStorage
+                Effect: Allow
+                Action:
+                  - s3:DeleteBucket
+                  - s3:DeleteObject
+                  - s3:DeleteObjectVersion
+                  - s3:GetObject
+                  - s3:GetObjectVersion
+                  - s3:ListBucket
+                  - s3:ListBucketMultipartUploads
+                  - s3:ListBucketVersions
+                  - s3:ListMultipartUploadParts
+                Resource:
+                  - !Sub "arn:aws:s3:::openbao-audit-logs-${StackID}-*"
+                  - !Sub "arn:aws:s3:::openbao-audit-logs-${StackID}-*/*"
+                  - !Sub "arn:aws:s3:::openbao-snapshots-${StackID}-*"
+                  - !Sub "arn:aws:s3:::openbao-snapshots-${StackID}-*/*"
+                  - !Sub "arn:aws:s3:::stackforger-agent-state-${StackID}-*"
+                  - !Sub "arn:aws:s3:::stackforger-agent-state-${StackID}-*/*"
+                  - !Sub "arn:aws:s3:::stackforger-stack-state-${StackID}-*"
+                  - !Sub "arn:aws:s3:::stackforger-stack-state-${StackID}-*/*"
+
+              # Schedule deletion of the KMS auto-unseal key when the stack is uninstalled
+              # with the delete-storage option.
+              - Sid: KMSScheduleKeyDeletion
+                Effect: Allow
+                Action:
+                  - kms:ScheduleKeyDeletion
+                Resource: !GetAtt OpenBaoSealKey.Arn
       Tags:
         - Key: "ManagedBy"
           Value: "stackforger"
@@ -500,6 +518,138 @@ Resources:
         - Key: "stackforger:cf-template-content-sha"
           Value: !Ref CFTemplateContentSHA
 
+  # Persistent S3 buckets and KMS key. These resources survive deploy/undeploy cycles
+  # (DeletionPolicy: Retain) and are only removed when explicitly chosen during stack
+  # uninstall.
+
+  StateBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "stackforger-stack-state-${StackID}-${AWS::AccountId}-${AWS::Region}-an"
+      BucketNamespace: account-regional
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: aws:kms
+            BucketKeyEnabled: true
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: ManagedBy
+          Value: stackforger
+        - Key: "stackforger:stack"
+          Value: !Ref StackID
+
+  StateBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref StateBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyNonStackforger
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt StateBucket.Arn
+              - !Sub "${StateBucket.Arn}/*"
+            Condition:
+              StringNotEquals:
+                aws:PrincipalArn:
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-deploy-${StackID}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-core-${StackID}"
+
+  AgentStateBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "stackforger-agent-state-${StackID}-${AWS::AccountId}-${AWS::Region}-an"
+      BucketNamespace: account-regional
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: ManagedBy
+          Value: stackforger
+        - Key: "stackforger:stack"
+          Value: !Ref StackID
+
+  SnapshotsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "openbao-snapshots-${StackID}-${AWS::AccountId}-${AWS::Region}-an"
+      BucketNamespace: account-regional
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: ManagedBy
+          Value: stackforger
+        - Key: "stackforger:stack"
+          Value: !Ref StackID
+
+  AuditLogsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "openbao-audit-logs-${StackID}-${AWS::AccountId}-${AWS::Region}-an"
+      BucketNamespace: account-regional
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: ManagedBy
+          Value: stackforger
+        - Key: "stackforger:stack"
+          Value: !Ref StackID
+
+  OpenBaoSealKey:
+    Type: AWS::KMS::Key
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: !Sub "OpenBao auto-unseal key for stack ${StackID}"
+      EnableKeyRotation: true
+      Tags:
+        - Key: ManagedBy
+          Value: stackforger
+        - Key: "stackforger:stack"
+          Value: !Ref StackID
+        - Key: Name
+          Value: openbao-auto-unseal-key
+
 Outputs:
   DeployRoleARN:
     Description: "ARN of the deploy IAM role (assumed by the Stackforger worker)"
@@ -507,3 +657,30 @@ Outputs:
   CoreRoleARN:
     Description: "ARN of the core IAM role (assumed by the Stackforger web process)"
     Value: !GetAtt StackforgerStackCoreRole.Arn
+  StateBucketName:
+    Description: "Name of the Tofu state S3 bucket"
+    Value: !Ref StateBucket
+  StateBucketArn:
+    Description: "ARN of the Tofu state S3 bucket"
+    Value: !GetAtt StateBucket.Arn
+  AgentStateBucketName:
+    Description: "Name of the agent state S3 bucket"
+    Value: !Ref AgentStateBucket
+  AgentStateBucketArn:
+    Description: "ARN of the agent state S3 bucket"
+    Value: !GetAtt AgentStateBucket.Arn
+  SnapshotsBucketName:
+    Description: "Name of the OpenBao snapshots S3 bucket"
+    Value: !Ref SnapshotsBucket
+  SnapshotsBucketArn:
+    Description: "ARN of the OpenBao snapshots S3 bucket"
+    Value: !GetAtt SnapshotsBucket.Arn
+  AuditLogsBucketName:
+    Description: "Name of the OpenBao audit logs S3 bucket"
+    Value: !Ref AuditLogsBucket
+  AuditLogsBucketArn:
+    Description: "ARN of the OpenBao audit logs S3 bucket"
+    Value: !GetAtt AuditLogsBucket.Arn
+  OpenBaoSealKeyArn:
+    Description: "ARN of the KMS auto-unseal key"
+    Value: !GetAtt OpenBaoSealKey.Arn
