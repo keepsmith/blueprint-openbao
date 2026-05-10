@@ -73,12 +73,13 @@ resource "aws_iam_role_policy" "openbao" {
         Resource = "arn:aws:s3:::${var.openbao_audit_logs_bucket_name}/*"
       },
       {
-        Sid    = "InitSecretsManager"
+        Sid    = "ManageRootCredentialsSecret"
         Effect = "Allow"
         Action = [
           "secretsmanager:CreateSecret",
           "secretsmanager:DescribeSecret",
           "secretsmanager:PutSecretValue",
+          "secretsmanager:UpdateSecretVersionStage",
         ]
         Resource = "arn:aws:secretsmanager:${var.region}:*:secret:${var.openbao_root_credentials_secret_name}*"
       },
