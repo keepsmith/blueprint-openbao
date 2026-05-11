@@ -238,12 +238,14 @@ resource "aws_lb" "openbao" {
 }
 
 resource "aws_lb_target_group" "openbao" {
-  count       = var.openbao_high_availability ? 1 : 0
-  name        = "openbao-tg-${var.stack_id_short}"
-  port        = 8200
-  protocol    = "TCP"
-  vpc_id      = local.vpc_id
-  target_type = "instance"
+  count                  = var.openbao_high_availability ? 1 : 0
+  name                   = "openbao-tg-${var.stack_id_short}"
+  port                   = 8200
+  protocol               = "TCP"
+  vpc_id                 = local.vpc_id
+  target_type            = "instance"
+  deregistration_delay   = 30
+  connection_termination = true
 
   health_check {
     protocol = "HTTPS"
