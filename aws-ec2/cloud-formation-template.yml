@@ -291,10 +291,6 @@ Resources:
               - s3:List*
               - s3:Put*
             Resource:
-              - !Sub "arn:aws:s3:::openbao-audit-logs-${StackID}-*"
-              - !Sub "arn:aws:s3:::openbao-audit-logs-${StackID}-*/*"
-              - !Sub "arn:aws:s3:::openbao-snapshots-${StackID}-*"
-              - !Sub "arn:aws:s3:::openbao-snapshots-${StackID}-*/*"
               - !Sub "arn:aws:s3:::stackforger-agent-state-${StackID}-*"
               - !Sub "arn:aws:s3:::stackforger-agent-state-${StackID}-*/*"
               - !Sub "arn:aws:s3:::stackforger-stack-state-${StackID}-*"
@@ -494,10 +490,6 @@ Resources:
                   - s3:ListBucketVersions
                   - s3:ListMultipartUploadParts
                 Resource:
-                  - !Sub "arn:aws:s3:::openbao-audit-logs-${StackID}-*"
-                  - !Sub "arn:aws:s3:::openbao-audit-logs-${StackID}-*/*"
-                  - !Sub "arn:aws:s3:::openbao-snapshots-${StackID}-*"
-                  - !Sub "arn:aws:s3:::openbao-snapshots-${StackID}-*/*"
                   - !Sub "arn:aws:s3:::stackforger-agent-state-${StackID}-*"
                   - !Sub "arn:aws:s3:::stackforger-agent-state-${StackID}-*/*"
                   - !Sub "arn:aws:s3:::stackforger-stack-state-${StackID}-*"
@@ -634,6 +626,62 @@ Resources:
           Value: stackforger
         - Key: "stackforger:stack"
           Value: !Ref StackID
+
+  SnapshotsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref SnapshotsBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt SnapshotsBucket.Arn
+              - !Sub "${SnapshotsBucket.Arn}/*"
+            Condition:
+              Bool:
+                "aws:SecureTransport": "false"
+          - Sid: DenyStackforgerAccess
+            Effect: Deny
+            Principal:
+              AWS:
+                - !GetAtt StackforgerStackDeployRole.Arn
+                - !GetAtt StackforgerStackCoreRole.Arn
+            Action: "s3:*"
+            Resource:
+              - !GetAtt SnapshotsBucket.Arn
+              - !Sub "${SnapshotsBucket.Arn}/*"
+
+  AuditLogsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref AuditLogsBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt AuditLogsBucket.Arn
+              - !Sub "${AuditLogsBucket.Arn}/*"
+            Condition:
+              Bool:
+                "aws:SecureTransport": "false"
+          - Sid: DenyStackforgerAccess
+            Effect: Deny
+            Principal:
+              AWS:
+                - !GetAtt StackforgerStackDeployRole.Arn
+                - !GetAtt StackforgerStackCoreRole.Arn
+            Action: "s3:*"
+            Resource:
+              - !GetAtt AuditLogsBucket.Arn
+              - !Sub "${AuditLogsBucket.Arn}/*"
 
   OpenBaoSealKey:
     Type: AWS::KMS::Key
