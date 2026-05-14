@@ -495,6 +495,17 @@ Resources:
                   - !Sub "arn:aws:s3:::stackforger-stack-state-${StackID}-*"
                   - !Sub "arn:aws:s3:::stackforger-stack-state-${StackID}-*/*"
 
+              # Delete empty snapshot and audit-log buckets when the stack is uninstalled.
+              # Stackforger has no object-level access, non-empty buckets are retained for
+              # the customer to clean up manually.
+              - Sid: S3DeleteEmptyDataBuckets
+                Effect: Allow
+                Action:
+                  - s3:DeleteBucket
+                Resource:
+                  - !Sub "arn:aws:s3:::openbao-snapshots-${StackID}-*"
+                  - !Sub "arn:aws:s3:::openbao-audit-logs-${StackID}-*"
+
               # Schedule deletion of the KMS auto-unseal key when the stack is uninstalled
               # with the delete-storage option.
               - Sid: KMSScheduleKeyDeletion
@@ -650,7 +661,7 @@ Resources:
               AWS:
                 - !GetAtt StackforgerStackDeployRole.Arn
                 - !GetAtt StackforgerStackCoreRole.Arn
-            Action: "s3:*"
+            NotAction: "s3:DeleteBucket"
             Resource:
               - !GetAtt SnapshotsBucket.Arn
               - !Sub "${SnapshotsBucket.Arn}/*"
@@ -678,7 +689,7 @@ Resources:
               AWS:
                 - !GetAtt StackforgerStackDeployRole.Arn
                 - !GetAtt StackforgerStackCoreRole.Arn
-            Action: "s3:*"
+            NotAction: "s3:DeleteBucket"
             Resource:
               - !GetAtt AuditLogsBucket.Arn
               - !Sub "${AuditLogsBucket.Arn}/*"
