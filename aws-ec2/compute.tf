@@ -67,6 +67,17 @@ resource "aws_iam_role_policy" "openbao" {
         Resource = "arn:aws:s3:::${var.openbao_snapshots_bucket_name}/*"
       },
       {
+        Sid      = "S3AuditLogsBucket"
+        Effect   = "Allow"
+        Action   = ["s3:ListBucket"]
+        Resource = "arn:aws:s3:::${var.openbao_audit_logs_bucket_name}"
+        Condition = {
+          StringLike = {
+            "s3:prefix" = ["audit-logs/*"]
+          }
+        }
+      },
+      {
         Sid      = "S3AuditLogsBucketObjects"
         Effect   = "Allow"
         Action   = ["s3:PutObject"]
