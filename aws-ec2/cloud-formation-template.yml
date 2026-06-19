@@ -361,7 +361,7 @@ Resources:
               - route53:UpdateHostedZoneComment
             Resource: "arn:aws:route53:::hostedzone/*"
 
-  # Policy allowing the deploy role to manage specific secrets in SecretsManager, such as the OpenBao CA private key.
+  # Policy allowing the deploy role to manage specific secrets in SecretsManager.
   PolicySecretsManager:
     Type: AWS::IAM::ManagedPolicy
     Properties:
@@ -369,11 +369,11 @@ Resources:
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
-          # Secrets Manager - manage the OpenBao CA key secret.
+          # Secrets Manager - manage runtime secrets access.
           #
           # Scoped by name prefix, as Secrets Manager appends a random suffix to
           # the ARN.
-          - Sid: SecretsManagerManageCAKey
+          - Sid: SecretsManagerManageKeys
             Effect: Allow
             Action:
               - secretsmanager:CreateSecret
@@ -386,7 +386,9 @@ Resources:
               - secretsmanager:TagResource
               - secretsmanager:UntagResource
               - secretsmanager:UpdateSecret
-            Resource: !Sub "arn:aws:secretsmanager:*:${AWS::AccountId}:secret:stackforger-openbao-ca-key-*"
+            Resource:
+              - !Sub "arn:aws:secretsmanager:*:${AWS::AccountId}:secret:stackforger-openbao-ca-key-*"
+              - !Sub "arn:aws:secretsmanager:*:${AWS::AccountId}:secret:stackforger-mtls-client-key-*"
 
   # Allows the deploy role to read this CloudFormation stack's outputs to retrieve
   # persistent resource identifiers (bucket names, KMS key ARN) at deploy time.

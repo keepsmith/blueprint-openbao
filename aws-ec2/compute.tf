@@ -95,10 +95,13 @@ resource "aws_iam_role_policy" "openbao" {
         Resource = "arn:aws:secretsmanager:${var.region}:*:secret:${var.openbao_root_credentials_secret_name}*"
       },
       {
-        Sid      = "ReadOpenBaoCAKey"
-        Effect   = "Allow"
-        Action   = ["secretsmanager:GetSecretValue"]
-        Resource = aws_secretsmanager_secret.openbao_ca_key.arn
+        Sid    = "ReadRuntimeSecrets"
+        Effect = "Allow"
+        Action = ["secretsmanager:GetSecretValue"]
+        Resource = [
+          aws_secretsmanager_secret.openbao_ca_key.arn,
+          aws_secretsmanager_secret.mtls_client_key.arn,
+        ]
       },
       {
         Sid      = "AWSAuthSetup"
@@ -134,7 +137,7 @@ resource "aws_launch_template" "openbao" {
       insecure_install_tailscale                                = var.insecure_install_tailscale
       kms_seal_key_arn                                          = var.kms_seal_key_arn
       mtls_client_cert_pem                                      = tls_locally_signed_cert.mtls_client.cert_pem
-      mtls_client_key_pem                                       = tls_private_key.mtls_client.private_key_pem
+      mtls_client_key_secret_arn                                = aws_secretsmanager_secret.mtls_client_key.arn
       openbao_ca_cert_pem                                       = tls_self_signed_cert.openbao_ca.cert_pem
       openbao_ca_key_secret_arn                                 = aws_secretsmanager_secret.openbao_ca_key.arn
       openbao_dns_name                                          = local.openbao_internal_fqdn
