@@ -219,6 +219,8 @@ Resources:
               - ec2:Modify*
               - ec2:Release*
               - ec2:Revoke*
+              - ec2:Start*
+              - ec2:Stop*
               - ec2:Terminate*
               - elasticloadbalancing:Add*
               - elasticloadbalancing:Delete*
