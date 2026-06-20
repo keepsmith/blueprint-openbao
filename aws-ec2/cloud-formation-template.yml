@@ -387,7 +387,6 @@ Resources:
               - secretsmanager:UntagResource
               - secretsmanager:UpdateSecret
             Resource:
-              - !Sub "arn:aws:secretsmanager:*:${AWS::AccountId}:secret:stackforger-openbao-ca-key-*"
               - !Sub "arn:aws:secretsmanager:*:${AWS::AccountId}:secret:stackforger-mtls-client-key-*"
 
   # Allows the deploy role to read this CloudFormation stack's outputs to retrieve

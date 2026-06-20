@@ -95,13 +95,22 @@ resource "aws_iam_role_policy" "openbao" {
         Resource = "arn:aws:secretsmanager:${var.region}:*:secret:${var.openbao_root_credentials_secret_name}*"
       },
       {
-        Sid    = "ReadRuntimeSecrets"
+        Sid      = "ReadRuntimeSecrets"
+        Effect   = "Allow"
+        Action   = ["secretsmanager:GetSecretValue"]
+        Resource = [aws_secretsmanager_secret.mtls_client_key.arn]
+      },
+      {
+        Sid    = "ManageOpenBaoCASecret"
         Effect = "Allow"
-        Action = ["secretsmanager:GetSecretValue"]
-        Resource = [
-          aws_secretsmanager_secret.openbao_ca_key.arn,
-          aws_secretsmanager_secret.mtls_client_key.arn,
+        Action = [
+          "secretsmanager:CreateSecret",
+          "secretsmanager:DescribeSecret",
+          "secretsmanager:GetSecretValue",
+          "secretsmanager:PutSecretValue",
+          "secretsmanager:RestoreSecret",
         ]
+        Resource = "arn:aws:secretsmanager:${var.region}:*:secret:stackforger-openbao-ca-${var.stack_id_short}*"
       },
       {
         Sid      = "AWSAuthSetup"
@@ -138,8 +147,7 @@ resource "aws_launch_template" "openbao" {
       kms_seal_key_arn                                          = var.kms_seal_key_arn
       mtls_client_cert_pem                                      = tls_locally_signed_cert.mtls_client.cert_pem
       mtls_client_key_secret_arn                                = aws_secretsmanager_secret.mtls_client_key.arn
-      openbao_ca_cert_pem                                       = tls_self_signed_cert.openbao_ca.cert_pem
-      openbao_ca_key_secret_arn                                 = aws_secretsmanager_secret.openbao_ca_key.arn
+      openbao_ca_secret_name                                    = "stackforger-openbao-ca-${var.stack_id_short}"
       openbao_dns_name                                          = local.openbao_internal_fqdn
       openbao_github_deb_path                                   = var.openbao_github_deb_path
       openbao_instance_role_arn                                 = aws_iam_role.openbao.arn

@@ -1,24 +1,3 @@
-resource "tls_private_key" "openbao_ca" {
-  algorithm = "RSA"
-  rsa_bits  = 4096
-}
-
-resource "tls_self_signed_cert" "openbao_ca" {
-  private_key_pem   = tls_private_key.openbao_ca.private_key_pem
-  is_ca_certificate = true
-
-  subject {
-    common_name = "openbao-cluster-ca"
-  }
-
-  validity_period_hours = 87600 # 10 years
-
-  allowed_uses = [
-    "cert_signing",
-    "crl_signing",
-  ]
-}
-
 resource "tls_private_key" "mtls_ca" {
   algorithm = "RSA"
   rsa_bits  = 4096
