@@ -19,6 +19,7 @@ resource "tls_self_signed_cert" "mtls_ca" {
   ]
 }
 
+# Note: must bump aws_secretsmanager_secret_version.mtls_client_key if tainted/rotated:
 resource "tls_private_key" "mtls_client" {
   algorithm = "RSA"
   rsa_bits  = 4096
@@ -44,4 +45,15 @@ resource "tls_locally_signed_cert" "mtls_client" {
     "client_auth",
     "digital_signature",
   ]
+}
+
+resource "aws_secretsmanager_secret" "mtls_client_key" {
+  name                    = "stackforger-mtls-client-key-${var.stack_id_short}"
+  recovery_window_in_days = 0
+}
+
+resource "aws_secretsmanager_secret_version" "mtls_client_key" {
+  secret_id                = aws_secretsmanager_secret.mtls_client_key.id
+  secret_string_wo         = tls_private_key.mtls_client.private_key_pem
+  secret_string_wo_version = 1 # Must be bumped if tls_private_key.mtls_client is changed.
 }
