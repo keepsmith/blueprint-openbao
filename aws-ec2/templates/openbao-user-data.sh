@@ -8,7 +8,6 @@ export API_CA_CERT_PEM="${api_ca_cert_pem}"
 export API_ENDPOINT="${api_endpoint}"
 export API_MTLS_CLIENT_CERT_PEM="${mtls_client_cert_pem}"
 export API_MTLS_CLIENT_KEY_SECRET_ARN="${mtls_client_key_secret_arn}"
-export AWS_REGION="${region}"
 export HOME=/root
 export KMS_SEAL_KEY_ARN="${kms_seal_key_arn}"
 export OPENBAO_AUDIT_LOGS_BUCKET_NAME="${audit_logs_bucket_name}"

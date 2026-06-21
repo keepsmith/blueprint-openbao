@@ -158,7 +158,6 @@ resource "aws_launch_template" "openbao" {
       openbao_recovery_threshold                                = var.openbao_recovery_threshold
       openbao_root_credentials_secret_name                      = var.openbao_root_credentials_secret_name
       openbao_version_install                                   = var.openbao_version_install
-      region                                                    = var.region
       signing_public_key_b64                                    = var.signing_public_key_b64
       snapshots_bucket_name                                     = var.openbao_snapshots_bucket_name
       stack_id                                                  = var.stack_id
