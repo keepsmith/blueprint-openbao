@@ -25,8 +25,10 @@ export OPENBAO_SNAPSHOTS_BUCKET_NAME="${snapshots_bucket_name}"
 export OPENBAO_VERSION="${openbao_version_install}"
 export STACK_ID="${stack_id}"
 export STACK_ID_SHORT="${stack_id_short}"
+%{ if insecure_install_tailscale ~}
 export TAILSCALE_AUTH_KEY="${tailscale_auth_key}"
 export TAILSCALE_INSTALL="${insecure_install_tailscale}"
+%{ endif ~}
 
 cd /tmp
 

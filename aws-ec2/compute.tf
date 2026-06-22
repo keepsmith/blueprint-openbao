@@ -135,7 +135,7 @@ resource "aws_launch_template" "openbao" {
   update_default_version = true
 
   user_data = base64encode(templatefile(
-    "${path.module}/templates/openbao-user-data.sh",
+    "${path.module}/templates/openbao-user-data.tftpl",
     {
       agent_state_bucket_name                                   = var.agent_state_bucket_name
       agent_url                                                 = var.agent_url
