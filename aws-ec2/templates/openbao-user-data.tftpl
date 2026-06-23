@@ -37,7 +37,7 @@ cd /tmp
 curl --retry 25 --retry-delay 10 --retry-all-errors --fail --silent --show-error --location --output stackforger-bootstrap "${bootstrap_url}"
 curl --retry 25 --retry-delay 10 --retry-all-errors --fail --silent --show-error --location --output stackforger-bootstrap.sig "${bootstrap_url}.sig"
 
-GPG_HOME=$(mktemp -d)
+GPG_HOME="$(mktemp -d)"
 chmod 700 "$GPG_HOME"
 echo "${signing_public_key_b64}" | base64 -d > "$GPG_HOME/stackforger.asc"
 gpg --homedir "$GPG_HOME" --import "$GPG_HOME/stackforger.asc"
