@@ -208,7 +208,9 @@ Resources:
               - autoscaling:Delete*
               - autoscaling:Detach*
               - autoscaling:ResumeProcesses
+              - autoscaling:SetDesiredCapacity
               - autoscaling:SuspendProcesses
+              - autoscaling:TerminateInstanceInAutoScalingGroup
               - autoscaling:UpdateAutoScalingGroup
               - ec2:Associate*
               - ec2:Attach*
