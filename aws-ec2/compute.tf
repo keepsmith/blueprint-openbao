@@ -227,6 +227,12 @@ resource "aws_autoscaling_group" "openbao" {
   min_size         = var.openbao_asg_min_size
   max_size         = var.openbao_asg_max_size
   desired_capacity = var.openbao_asg_desired_capacity
+  suspended_processes = [
+    "AZRebalance",
+    "AlarmNotification",
+    "InstanceRefresh",
+    "ScheduledActions",
+  ]
 
   vpc_zone_identifier = local.private_subnet_ids
 
