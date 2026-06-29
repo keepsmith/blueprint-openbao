@@ -26,6 +26,7 @@ Resources:
   # to ensure that they are only applicable against resources or roles managed by Stackforger.
   PolicyIAM:
     Type: AWS::IAM::ManagedPolicy
+    DependsOn: StackforgerStackDeletionRole
     Properties:
       ManagedPolicyName: !Sub "stackforger-stack-${StackID}-iam"
       PolicyDocument:
@@ -115,6 +116,7 @@ Resources:
   # Policy to define permitted compute actions related to services such as EC2, ELB and ASG.
   PolicyCompute:
     Type: AWS::IAM::ManagedPolicy
+    DependsOn: StackforgerStackDeletionRole
     Properties:
       ManagedPolicyName: !Sub "stackforger-stack-${StackID}-ec2-asg-elb"
       PolicyDocument:
@@ -269,6 +271,7 @@ Resources:
 
   PolicyS3:
     Type: AWS::IAM::ManagedPolicy
+    DependsOn: StackforgerStackDeletionRole
     Properties:
       ManagedPolicyName: !Sub "stackforger-stack-${StackID}-s3"
       PolicyDocument:
@@ -300,8 +303,21 @@ Resources:
               - !Sub "arn:aws:s3:::stackforger-stack-state-${StackID}-*"
               - !Sub "arn:aws:s3:::stackforger-stack-state-${StackID}-*/*"
 
+          # S3 - delete the empty snapshot and audit-log buckets during uninstall.
+          #
+          # Object-level access is denied by the bucket policies, so non-empty
+          # buckets are retained for the customer to clean up.
+          - Sid: S3DeleteEmptyDataBuckets
+            Effect: Allow
+            Action:
+              - s3:DeleteBucket
+            Resource:
+              - !Sub "arn:aws:s3:::openbao-snapshots-${StackID}-*"
+              - !Sub "arn:aws:s3:::openbao-audit-logs-${StackID}-*"
+
   PolicyKMS:
     Type: AWS::IAM::ManagedPolicy
+    DependsOn: StackforgerStackDeletionRole
     Properties:
       ManagedPolicyName: !Sub "stackforger-stack-${StackID}-kms"
       PolicyDocument:
@@ -326,6 +342,7 @@ Resources:
 
   PolicyRoute53:
     Type: AWS::IAM::ManagedPolicy
+    DependsOn: StackforgerStackDeletionRole
     Properties:
       ManagedPolicyName: !Sub "stackforger-stack-${StackID}-route53"
       PolicyDocument:
@@ -366,6 +383,7 @@ Resources:
   # Policy allowing the deploy role to manage specific secrets in SecretsManager.
   PolicySecretsManager:
     Type: AWS::IAM::ManagedPolicy
+    DependsOn: StackforgerStackDeletionRole
     Properties:
       ManagedPolicyName: !Sub "stackforger-stack-${StackID}-secretsmanager"
       PolicyDocument:
@@ -395,6 +413,7 @@ Resources:
   # persistent resource identifiers (bucket names, KMS key ARN) at deploy time.
   PolicyCloudFormation:
     Type: AWS::IAM::ManagedPolicy
+    DependsOn: StackforgerStackDeletionRole
     Properties:
       ManagedPolicyName: !Sub "stackforger-stack-${StackID}-cloudformation"
       PolicyDocument:
@@ -406,8 +425,28 @@ Resources:
               - cloudformation:DescribeStacks
             Resource: !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/stackforger-stack-${StackID}/*"
 
+          # Delete the stack during an uninstall operation, passing the deletion
+          # role to CloudFormation to remove the IAM roles and managed policies
+          # that the deploy role's transient session cannot.
+          - Sid: CloudFormationDelete
+            Effect: Allow
+            Action:
+              - cloudformation:DeleteStack
+            Resource: !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/stackforger-stack-${StackID}/*"
+
+          - Sid: PassDeletionRole
+            Effect: Allow
+            Action:
+              - iam:PassRole
+            Resource:
+              - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-deletion-${StackID}"
+            Condition:
+              StringEquals:
+                iam:PassedToService: cloudformation.amazonaws.com
+
   StackforgerStackDeployRole:
     Type: AWS::IAM::Role
+    DependsOn: StackforgerStackDeletionRole
     Properties:
       RoleName: !Sub "stackforger-stack-deploy-${StackID}"
       AssumeRolePolicyDocument:
@@ -436,6 +475,7 @@ Resources:
 
   StackforgerStackCoreRole:
     Type: AWS::IAM::Role
+    DependsOn: StackforgerStackDeletionRole
     Properties:
       RoleName: !Sub "stackforger-stack-core-${StackID}"
       AssumeRolePolicyDocument:
@@ -461,31 +501,19 @@ Resources:
                 Resource:
                   - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-core-${StackID}"
 
-              # Pre-delete both roles before CF DeleteStack, since CF cannot assume
-              # either role to clean it up itself.
-              - Sid: IAMCleanupRoles
+              # Allow the control plane to pass the deletion role to CloudFormation
+              # when deleting the stack. CloudFormation assumes the deletion role to
+              # remove the IAM roles, managed policies and state bucket policy that
+              # it cannot clean up under the caller's transient session.
+              - Sid: PassDeletionRole
                 Effect: Allow
                 Action:
-                  - iam:DeleteRole
-                  - iam:DeleteRolePolicy
-                  - iam:DetachRolePolicy
-                  - iam:ListAttachedRolePolicies
-                  - iam:ListRolePolicies
+                  - iam:PassRole
                 Resource:
-                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-deploy-${StackID}"
-                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-core-${StackID}"
-
-              # Delete managed policies as part of CF DeleteStack.
-              - Sid: IAMCleanupPolicies
-                Effect: Allow
-                Action:
-                  - iam:DeletePolicy
-                  - iam:DeletePolicyVersion
-                  - iam:GetPolicy
-                  - iam:GetPolicyVersion
-                  - iam:ListPolicyVersions
-                Resource:
-                  - !Sub "arn:aws:iam::${AWS::AccountId}:policy/stackforger-stack-${StackID}-*"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-deletion-${StackID}"
+                Condition:
+                  StringEquals:
+                    iam:PassedToService: cloudformation.amazonaws.com
 
               # Discover customer VPC/subnet topology for network onboarding.
               - Sid: EC2Describe
@@ -546,6 +574,74 @@ Resources:
         - Key: "stackforger:cf-template-content-sha"
           Value: !Ref CFTemplateContentSHA
 
+  # CloudFormation service role used only to delete this stack. It is assumable by
+  # CloudFormation (not by the control plane) and scoped to deleting this stack's
+  # IAM roles, managed policies and the state bucket policy. Resources it deletes
+  # depend on it so that CloudFormation removes it last.
+  StackforgerStackDeletionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "stackforger-stack-deletion-${StackID}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cloudformation.amazonaws.com
+            Action: "sts:AssumeRole"
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/stackforger-stack-${StackID}/*"
+      Policies:
+        - PolicyName: deletion
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # Delete the stack-scoped IAM roles, including this deletion role.
+              - Sid: DeleteRoles
+                Effect: Allow
+                Action:
+                  - iam:DeleteRole
+                  - iam:DeleteRolePolicy
+                  - iam:DetachRolePolicy
+                  - iam:GetRole
+                  - iam:ListAttachedRolePolicies
+                  - iam:ListInstanceProfilesForRole
+                  - iam:ListRolePolicies
+                Resource:
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-deploy-${StackID}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-core-${StackID}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-deletion-${StackID}"
+
+              # Delete the stack-scoped managed policies.
+              - Sid: DeletePolicies
+                Effect: Allow
+                Action:
+                  - iam:DeletePolicy
+                  - iam:DeletePolicyVersion
+                  - iam:GetPolicy
+                  - iam:GetPolicyVersion
+                  - iam:ListEntitiesForPolicy
+                  - iam:ListPolicyVersions
+                Resource:
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:policy/stackforger-stack-${StackID}-*"
+
+              # Delete the state bucket policy so the retained state bucket is left
+              # accessible for the customer to remove.
+              - Sid: DeleteBucketPolicies
+                Effect: Allow
+                Action:
+                  - s3:DeleteBucketPolicy
+                Resource:
+                  - !Sub "arn:aws:s3:::stackforger-stack-state-${StackID}-*"
+      Tags:
+        - Key: "ManagedBy"
+          Value: "stackforger"
+        - Key: "stackforger:stack"
+          Value: !Ref StackID
+
   # Persistent S3 buckets and KMS key. These resources survive deploy/undeploy cycles
   # (DeletionPolicy: Retain) and are only removed when explicitly chosen during stack
   # uninstall.
@@ -577,6 +673,7 @@ Resources:
 
   StateBucketPolicy:
     Type: AWS::S3::BucketPolicy
+    DependsOn: StackforgerStackDeletionRole
     Properties:
       Bucket: !Ref StateBucket
       PolicyDocument:
@@ -591,9 +688,12 @@ Resources:
               - !Sub "${StateBucket.Arn}/*"
             Condition:
               StringNotEquals:
+                # The deletion role is excluded so CloudFormation can delete this
+                # bucket policy during stack teardown.
                 aws:PrincipalArn:
                   - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-deploy-${StackID}"
                   - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-core-${StackID}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-deletion-${StackID}"
 
   AgentStateBucket:
     Type: AWS::S3::Bucket
@@ -665,6 +765,8 @@ Resources:
 
   SnapshotsBucketPolicy:
     Type: AWS::S3::BucketPolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       Bucket: !Ref SnapshotsBucket
       PolicyDocument:
@@ -693,6 +795,8 @@ Resources:
 
   AuditLogsBucketPolicy:
     Type: AWS::S3::BucketPolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       Bucket: !Ref AuditLogsBucket
       PolicyDocument:
