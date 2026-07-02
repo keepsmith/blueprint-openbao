@@ -12,6 +12,7 @@ variable "stackforger_aws_account_id" {
 variable "base_ami_name_filter" {
   type        = string
   description = "EC2 AMI name filter for base image"
+  default     = "*"
 }
 
 variable "existing_vpc_id" {
