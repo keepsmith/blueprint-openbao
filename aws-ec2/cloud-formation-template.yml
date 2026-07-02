@@ -18,6 +18,16 @@ Parameters:
   CFTemplateContentSHA:
     Type: String
     Description: "The content SHA of the CloudFormation template file. Used for detecting updates to the template schema. Do not edit."
+  StoragePermissions:
+    Type: String
+    Default: strict
+    AllowedValues:
+      - strict
+      - non_strict
+    Description: "When strict, the state bucket denies access to all principals except the Stackforger roles. Do not edit."
+
+Conditions:
+  StrictStoragePermissions: !Equals [!Ref StoragePermissions, strict]
 
 Resources:
   # Policy that defines permitted IAM actions. Please review this section with particular care.
@@ -673,6 +683,7 @@ Resources:
 
   StateBucketPolicy:
     Type: AWS::S3::BucketPolicy
+    Condition: StrictStoragePermissions
     DependsOn: StackforgerStackDeletionRole
     Properties:
       Bucket: !Ref StateBucket
