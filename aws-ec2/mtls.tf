@@ -48,7 +48,7 @@ resource "tls_locally_signed_cert" "mtls_client" {
 }
 
 resource "aws_secretsmanager_secret" "mtls_client_key" {
-  name                    = "stackforger-mtls-client-key-${var.stack_id_short}"
+  name                    = "stackforger-mtls-client-key-${var.stack_id}"
   recovery_window_in_days = 0
 }
 

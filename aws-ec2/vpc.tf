@@ -106,7 +106,7 @@ resource "aws_route_table_association" "public" {
 }
 
 resource "aws_security_group" "openbao" {
-  name   = "openbao-${var.stack_id_short}"
+  name   = "openbao-${var.stack_id}"
   vpc_id = local.vpc_id
 
   ingress {

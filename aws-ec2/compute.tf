@@ -12,7 +12,7 @@ data "aws_ami" "openbao" {
 data "aws_default_tags" "current" {}
 
 resource "aws_iam_role" "openbao" {
-  name = "stackforger-openbao-instance-role-${var.stack_id_short}"
+  name = "stackforger-openbao-instance-role-${var.stack_id}"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -110,7 +110,7 @@ resource "aws_iam_role_policy" "openbao" {
           "secretsmanager:PutSecretValue",
           "secretsmanager:RestoreSecret",
         ]
-        Resource = "arn:aws:secretsmanager:${var.region}:*:secret:stackforger-openbao-ca-${var.stack_id_short}*"
+        Resource = "arn:aws:secretsmanager:${var.region}:*:secret:stackforger-openbao-ca-${var.stack_id}*"
       },
       {
         Sid      = "AWSAuthSetup"
@@ -123,7 +123,7 @@ resource "aws_iam_role_policy" "openbao" {
 }
 
 resource "aws_iam_instance_profile" "openbao" {
-  name = "stackforger-openbao-instance-profile-${var.stack_id_short}"
+  name = "stackforger-openbao-instance-profile-${var.stack_id}"
   role = aws_iam_role.openbao.name
 }
 
@@ -147,7 +147,7 @@ resource "aws_launch_template" "openbao" {
       kms_seal_key_arn                                          = var.kms_seal_key_arn
       mtls_client_cert_pem                                      = tls_locally_signed_cert.mtls_client.cert_pem
       mtls_client_key_secret_arn                                = aws_secretsmanager_secret.mtls_client_key.arn
-      openbao_ca_secret_name                                    = "stackforger-openbao-ca-${var.stack_id_short}"
+      openbao_ca_secret_name                                    = "stackforger-openbao-ca-${var.stack_id}"
       openbao_dns_name                                          = local.openbao_internal_fqdn
       openbao_github_deb_path                                   = var.openbao_github_deb_path
       openbao_instance_role_arn                                 = aws_iam_role.openbao.arn
@@ -161,7 +161,6 @@ resource "aws_launch_template" "openbao" {
       signing_public_key_b64                                    = var.signing_public_key_b64
       snapshots_bucket_name                                     = var.openbao_snapshots_bucket_name
       stack_id                                                  = var.stack_id
-      stack_id_short                                            = var.stack_id_short
       tailscale_auth_key                                        = var.insecure_tailscale_auth_key
     },
   ))
@@ -213,7 +212,7 @@ resource "aws_launch_template" "openbao" {
     tags = {
       Name                           = "openbao-node"
       "stackforger:openbao-role"     = "node"
-      "stackforger:openbao-autojoin" = var.stack_id_short
+      "stackforger:openbao-autojoin" = var.stack_id
     }
   }
 }
@@ -222,7 +221,7 @@ resource "aws_launch_template" "openbao" {
 # operation all requests are routed to the cluster leader. It may be possible to
 # change this after OpenBao redirect-to-leader implementation has stabilized.
 resource "aws_autoscaling_group" "openbao" {
-  name             = "openbao-asg-${var.stack_id_short}"
+  name             = "openbao-asg-${var.stack_id}"
   count            = var.openbao_high_availability ? 1 : 0
   min_size         = var.openbao_asg_min_size
   max_size         = var.openbao_asg_max_size
@@ -263,7 +262,7 @@ resource "aws_instance" "openbao" {
 
 resource "aws_lb" "openbao" {
   count              = var.openbao_high_availability ? 1 : 0
-  name               = "openbao-nlb-${var.stack_id_short}"
+  name               = "openbao-nlb-${var.stack_id}"
   load_balancer_type = "network"
   internal           = true
 
@@ -272,7 +271,7 @@ resource "aws_lb" "openbao" {
 
 resource "aws_lb_target_group" "openbao" {
   count                  = var.openbao_high_availability ? 1 : 0
-  name                   = "openbao-tg-${var.stack_id_short}"
+  name                   = "openbao-tg-${var.stack_id}"
   port                   = 8200
   protocol               = "TCP"
   vpc_id                 = local.vpc_id
