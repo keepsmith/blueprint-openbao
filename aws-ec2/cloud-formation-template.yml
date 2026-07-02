@@ -25,9 +25,18 @@ Parameters:
       - strict
       - non_strict
     Description: "When strict, the state bucket denies access to all principals except the Stackforger roles. Do not edit."
+  RetainKMSKey:
+    Type: String
+    Default: "true"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: "When true, the KMS auto-unseal key is retained on stack deletion. Do not edit."
 
 Conditions:
   StrictStoragePermissions: !Equals [!Ref StoragePermissions, strict]
+  RetainKMSKeyEnabled: !Equals [!Ref RetainKMSKey, "true"]
+  DeleteKMSKeyEnabled: !Equals [!Ref RetainKMSKey, "false"]
 
 Resources:
   # Policy that defines permitted IAM actions. Please review this section with particular care.
@@ -609,6 +618,21 @@ Resources:
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
+              # Schedule deletion of the auto-unseal key when it is not retained.
+              - !If
+                - DeleteKMSKeyEnabled
+                - Sid: ScheduleKeyDeletion
+                  Effect: Allow
+                  Action:
+                    - kms:DescribeKey
+                    - kms:ScheduleKeyDeletion
+                  Resource: "*"
+                  Condition:
+                    StringEquals:
+                      aws:ResourceTag/ManagedBy: stackforger
+                      aws:ResourceTag/stackforger:stack: !Ref StackID
+                - !Ref AWS::NoValue
+
               # Delete the stack-scoped IAM roles, including this deletion role.
               - Sid: DeleteRoles
                 Effect: Allow
@@ -836,8 +860,26 @@ Resources:
 
   OpenBaoSealKey:
     Type: AWS::KMS::Key
+    Condition: RetainKMSKeyEnabled
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
+    Properties:
+      Description: !Sub "OpenBao auto-unseal key for stack ${StackID}"
+      EnableKeyRotation: true
+      Tags:
+        - Key: ManagedBy
+          Value: stackforger
+        - Key: "stackforger:stack"
+          Value: !Ref StackID
+        - Key: Name
+          Value: openbao-auto-unseal-key
+
+  OpenBaoSealKeyEphemeral:
+    Type: AWS::KMS::Key
+    Condition: DeleteKMSKeyEnabled
+    DependsOn: StackforgerStackDeletionRole
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
     Properties:
       Description: !Sub "OpenBao auto-unseal key for stack ${StackID}"
       EnableKeyRotation: true
@@ -882,4 +924,4 @@ Outputs:
     Value: !GetAtt AuditLogsBucket.Arn
   OpenBaoSealKeyArn:
     Description: "ARN of the KMS auto-unseal key"
-    Value: !GetAtt OpenBaoSealKey.Arn
+    Value: !If [RetainKMSKeyEnabled, !GetAtt OpenBaoSealKey.Arn, !GetAtt OpenBaoSealKeyEphemeral.Arn]
