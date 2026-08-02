@@ -30,7 +30,7 @@ variable "existing_subnet_ids" {
 variable "vpc_cidr" {
   type        = string
   description = "CIDR block for the new VPC. Only used when existing_vpc_id is empty."
-  default     = "10.50.0.0/16"
+  default     = "10.64.0.0/16"
 }
 
 variable "stack_id" {
