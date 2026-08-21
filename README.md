@@ -1,6 +1,6 @@
 # Stackforger OpenBao
 
-![Build](https://github.com/stackforger/stack-openbao/actions/workflows/build.yml/badge.svg)
+![Build](https://github.com/keepsmith/blueprint-openbao/actions/workflows/build.yml/badge.svg)
 
 Stackforger's OpenTofu configuration for deploying OpenBao stacks.
 
@@ -8,7 +8,7 @@ https://www.stackforger.com
 
 ## Contributing
 
-Please [open an issue](https://github.com/stackforger/stack-openbao/issues/new) first to discuss any non-trivial
+Please [open an issue](https://github.com/keepsmith/blueprint-openbao/issues/new) first to discuss any non-trivial
 changes.
 
 ## Security
