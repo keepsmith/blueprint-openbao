@@ -4,9 +4,9 @@ variable "region" {
   default     = "eu-west-1"
 }
 
-variable "stackforger_aws_account_id" {
+variable "control_plane_aws_account_id" {
   type        = string
-  description = "Stackforger's AWS account ID"
+  description = "Control plane AWS account ID"
 }
 
 variable "base_ami_name_filter" {
@@ -105,7 +105,7 @@ variable "openbao_asg_desired_capacity" {
 variable "openbao_internal_zone" {
   type        = string
   description = "Private DNS zone for the OpenBao cluster"
-  default     = "stackforger.internal"
+  default     = "keepsmith.internal"
 }
 
 variable "openbao_internal_hostname" {

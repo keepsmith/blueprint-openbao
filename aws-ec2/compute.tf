@@ -6,13 +6,13 @@ data "aws_ami" "openbao" {
     values = [var.base_ami_name_filter]
   }
 
-  owners = [var.stackforger_aws_account_id]
+  owners = [var.control_plane_aws_account_id]
 }
 
 data "aws_default_tags" "current" {}
 
 resource "aws_iam_role" "openbao" {
-  name = "stackforger-openbao-instance-role-${var.stack_id}"
+  name = "keepsmith-openbao-instance-role-${var.stack_id}"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -110,7 +110,7 @@ resource "aws_iam_role_policy" "openbao" {
           "secretsmanager:PutSecretValue",
           "secretsmanager:RestoreSecret",
         ]
-        Resource = "arn:aws:secretsmanager:${var.region}:*:secret:stackforger-openbao-ca-${var.stack_id}*"
+        Resource = "arn:aws:secretsmanager:${var.region}:*:secret:keepsmith-openbao-ca-${var.stack_id}*"
       },
       {
         Sid      = "AWSAuthSetup"
@@ -123,7 +123,7 @@ resource "aws_iam_role_policy" "openbao" {
 }
 
 resource "aws_iam_instance_profile" "openbao" {
-  name = "stackforger-openbao-instance-profile-${var.stack_id}"
+  name = "keepsmith-openbao-instance-profile-${var.stack_id}"
   role = aws_iam_role.openbao.name
 }
 
@@ -147,7 +147,7 @@ resource "aws_launch_template" "openbao" {
       kms_seal_key_arn                                          = var.kms_seal_key_arn
       mtls_client_cert_pem                                      = tls_locally_signed_cert.mtls_client.cert_pem
       mtls_client_key_secret_arn                                = aws_secretsmanager_secret.mtls_client_key.arn
-      openbao_ca_secret_name                                    = "stackforger-openbao-ca-${var.stack_id}"
+      openbao_ca_secret_name                                    = "keepsmith-openbao-ca-${var.stack_id}"
       openbao_dns_name                                          = local.openbao_internal_fqdn
       openbao_github_deb_path                                   = var.openbao_github_deb_path
       openbao_instance_role_arn                                 = aws_iam_role.openbao.arn
@@ -210,9 +210,9 @@ resource "aws_launch_template" "openbao" {
     resource_type = "instance"
 
     tags = {
-      Name                           = "openbao-node"
-      "stackforger:openbao-role"     = "node"
-      "stackforger:openbao-autojoin" = var.stack_id
+      Name                         = "openbao-node"
+      "keepsmith:openbao-role"     = "node"
+      "keepsmith:openbao-autojoin" = var.stack_id
     }
   }
 }

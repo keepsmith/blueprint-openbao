@@ -1,4 +1,4 @@
-# This CloudFormation template grants initial IAM permissions to allow Stackforger to
+# This CloudFormation template grants initial IAM permissions to allow Keepsmith to
 # operate in your AWS account, and provisions the persistent AWS resources that survive
 # the deploy/undeploy lifecycle (S3 buckets and KMS auto-unseal key). All ephemeral
 # resources such as EC2 instances, VPCs, and load balancers are managed by the control
@@ -6,15 +6,15 @@
 #
 # See https://www.stackforger.com/docs/permissions for more information.
 AWSTemplateFormatVersion: "2010-09-09"
-Description: "Stackforger stack-scoped policies and persistent resources for an OpenBao cluster on AWS EC2. Altering or deleting these resources may impact OpenBao operation. To safely remove the CloudFormation stack, uninstall the Stackforger stack in your Stackforger console."
+Description: "Keepsmith stack-scoped policies and persistent resources for an OpenBao cluster on AWS EC2. Altering or deleting these resources may impact OpenBao operation. To safely remove the CloudFormation stack, uninstall the Keepsmith stack in your Keepsmith console."
 
 Parameters:
   StackID:
     Type: String
-    Description: "The Stackforger unique stack ID. Do not edit."
+    Description: "The Keepsmith unique stack ID. Do not edit."
   PrincipalARN:
     Type: String
-    Description: "The ARN of the principal allowed to assume this role (Stackforger's AWS account). Do not edit."
+    Description: "The ARN of the principal allowed to assume this role (Keepsmith's AWS account). Do not edit."
   CFTemplateContentSHA:
     Type: String
     Description: "The content SHA of the CloudFormation template file. Used for detecting updates to the template schema. Do not edit."
@@ -24,7 +24,7 @@ Parameters:
     AllowedValues:
       - strict
       - non_strict
-    Description: "When strict, the state bucket denies access to all principals except the Stackforger roles. Do not edit."
+    Description: "When strict, the state bucket denies access to all principals except the Keepsmith roles. Do not edit."
   RetainKMSKey:
     Type: String
     Default: "true"
@@ -42,12 +42,12 @@ Resources:
   # Policy that defines permitted IAM actions. Please review this section with particular care.
   #
   # All permitted actions are scoped using ABAC (attribute-based access control, or tag constraints)
-  # to ensure that they are only applicable against resources or roles managed by Stackforger.
+  # to ensure that they are only applicable against resources or roles managed by Keepsmith.
   PolicyIAM:
     Type: AWS::IAM::ManagedPolicy
-    DependsOn: StackforgerStackDeletionRole
+    DependsOn: StackDeletionRole
     Properties:
-      ManagedPolicyName: !Sub "stackforger-stack-${StackID}-iam"
+      ManagedPolicyName: !Sub "keepsmith-stack-${StackID}-iam"
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -62,8 +62,8 @@ Resources:
             Resource: "*"
             Condition:
               StringEquals:
-                aws:RequestTag/ManagedBy: stackforger
-                aws:RequestTag/stackforger:stack: !Ref StackID
+                aws:RequestTag/ManagedBy: keepsmith
+                aws:RequestTag/keepsmith:stack: !Ref StackID
 
           # IAM instance roles - manage existing.
           - Sid: IAMManageRoles
@@ -86,8 +86,8 @@ Resources:
             Resource: "*"
             Condition:
               StringEquals:
-                iam:ResourceTag/ManagedBy: stackforger
-                iam:ResourceTag/stackforger:stack: !Ref StackID
+                iam:ResourceTag/ManagedBy: keepsmith
+                iam:ResourceTag/keepsmith:stack: !Ref StackID
 
           # IAM instance roles - pass to EC2.
           #
@@ -97,7 +97,7 @@ Resources:
             Effect: Allow
             Action:
               - iam:PassRole
-            Resource: !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-openbao-*"
+            Resource: !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-openbao-*"
 
           # IAM instance roles - detach SSM managed policy.
           #
@@ -111,8 +111,8 @@ Resources:
             Resource: "*"
             Condition:
               StringEquals:
-                iam:ResourceTag/ManagedBy: stackforger
-                iam:ResourceTag/stackforger:stack: !Ref StackID
+                iam:ResourceTag/ManagedBy: keepsmith
+                iam:ResourceTag/keepsmith:stack: !Ref StackID
                 iam:PolicyARN: "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
 
           # IAM service-linked roles.
@@ -135,9 +135,9 @@ Resources:
   # Policy to define permitted compute actions related to services such as EC2, ELB and ASG.
   PolicyCompute:
     Type: AWS::IAM::ManagedPolicy
-    DependsOn: StackforgerStackDeletionRole
+    DependsOn: StackDeletionRole
     Properties:
-      ManagedPolicyName: !Sub "stackforger-stack-${StackID}-ec2-asg-elb"
+      ManagedPolicyName: !Sub "keepsmith-stack-${StackID}-ec2-asg-elb"
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -165,13 +165,13 @@ Resources:
             Resource: "*"
             Condition:
               StringEquals:
-                aws:RequestTag/ManagedBy: stackforger
-                aws:RequestTag/stackforger:stack: !Ref StackID
+                aws:RequestTag/ManagedBy: keepsmith
+                aws:RequestTag/keepsmith:stack: !Ref StackID
 
           # EC2 create resources inside an existing VPC.
           #
           # Ensures that parent resources (VPCs, subnets, elastic IPs) used during
-          # creation are themselves managed by Stackforger.
+          # creation are themselves managed by Keepsmith.
           - Sid: EC2CreateInVpc
             Effect: Allow
             Action:
@@ -186,13 +186,13 @@ Resources:
               - !Sub "arn:aws:ec2:*:${AWS::AccountId}:elastic-ip/*"
             Condition:
               StringEquals:
-                aws:ResourceTag/ManagedBy: stackforger
-                aws:ResourceTag/stackforger:stack: !Ref StackID
+                aws:ResourceTag/ManagedBy: keepsmith
+                aws:ResourceTag/keepsmith:stack: !Ref StackID
 
           # Allow creating security groups in externally-managed VPCs.
           #
           # Unlike EC2CreateInVpc, no tag condition is placed on the VPC resource since
-          # externally-managed VPCs will not carry Stackforger tags.
+          # externally-managed VPCs will not carry Keepsmith tags.
           - Sid: EC2CreateSecurityGroupInVpc
             Effect: Allow
             Action:
@@ -203,7 +203,7 @@ Resources:
           # EC2 tag resources during creation.
           #
           # Gated on ec2:CreateAction so this cannot be used to tag existing resources.
-          # Tag keys are restricted to ManagedBy and stackforger:* prefixed keys.
+          # Tag keys are restricted to ManagedBy and keepsmith:* prefixed keys.
           - Sid: EC2CreateTags
             Effect: Allow
             Action:
@@ -216,11 +216,11 @@ Resources:
                 aws:TagKeys:
                   - ManagedBy
                   - Name
-                  - stackforger:*
+                  - keepsmith:*
 
           # Manage existing resources across EC2, ELB, and Auto Scaling.
           #
-          # Scoped to resources already tagged as being managed by Stackforger.
+          # Scoped to resources already tagged as being managed by Keepsmith.
           - Sid: ComputeManage
             Effect: Allow
             Action:
@@ -252,8 +252,8 @@ Resources:
             Resource: "*"
             Condition:
               StringEquals:
-                aws:ResourceTag/ManagedBy: stackforger
-                aws:ResourceTag/stackforger:stack: !Ref StackID
+                aws:ResourceTag/ManagedBy: keepsmith
+                aws:ResourceTag/keepsmith:stack: !Ref StackID
 
           # EC2 disassociate operations.
           #
@@ -273,8 +273,8 @@ Resources:
           # pre-existing VPCs, although it may be possible to pass an existing VPC ID as a parameter
           # in order to scope to an explicitly chosen VPC.
           #
-          # Scoping to particular images (i.e. those published by Stackforger) probably isn't useful
-          # because it doesn't constrict the images that Stackforger can publish.
+          # Scoping to particular images (i.e. those published by Keepsmith) probably isn't useful
+          # because it doesn't constrict the images that Keepsmith can publish.
           - Sid: EC2RunInstances
             Effect: Allow
             Action:
@@ -290,9 +290,9 @@ Resources:
 
   PolicyS3:
     Type: AWS::IAM::ManagedPolicy
-    DependsOn: StackforgerStackDeletionRole
+    DependsOn: StackDeletionRole
     Properties:
-      ManagedPolicyName: !Sub "stackforger-stack-${StackID}-s3"
+      ManagedPolicyName: !Sub "keepsmith-stack-${StackID}-s3"
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -317,10 +317,10 @@ Resources:
               - s3:List*
               - s3:Put*
             Resource:
-              - !Sub "arn:aws:s3:::stackforger-agent-state-${StackID}-*"
-              - !Sub "arn:aws:s3:::stackforger-agent-state-${StackID}-*/*"
-              - !Sub "arn:aws:s3:::stackforger-stack-state-${StackID}-*"
-              - !Sub "arn:aws:s3:::stackforger-stack-state-${StackID}-*/*"
+              - !Sub "arn:aws:s3:::keepsmith-agent-${StackID}-*"
+              - !Sub "arn:aws:s3:::keepsmith-agent-${StackID}-*/*"
+              - !Sub "arn:aws:s3:::keepsmith-state-${StackID}-*"
+              - !Sub "arn:aws:s3:::keepsmith-state-${StackID}-*/*"
 
           # S3 - delete the empty snapshot and audit-log buckets during uninstall.
           #
@@ -331,14 +331,14 @@ Resources:
             Action:
               - s3:DeleteBucket
             Resource:
-              - !Sub "arn:aws:s3:::openbao-snapshots-${StackID}-*"
-              - !Sub "arn:aws:s3:::openbao-audit-logs-${StackID}-*"
+              - !Sub "arn:aws:s3:::keepsmith-snapshots-${StackID}-*"
+              - !Sub "arn:aws:s3:::keepsmith-audit-logs-${StackID}-*"
 
   PolicyKMS:
     Type: AWS::IAM::ManagedPolicy
-    DependsOn: StackforgerStackDeletionRole
+    DependsOn: StackDeletionRole
     Properties:
-      ManagedPolicyName: !Sub "stackforger-stack-${StackID}-kms"
+      ManagedPolicyName: !Sub "keepsmith-stack-${StackID}-kms"
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -356,14 +356,14 @@ Resources:
             Resource: "*"
             Condition:
               StringEquals:
-                aws:ResourceTag/ManagedBy: stackforger
-                aws:ResourceTag/stackforger:stack: !Ref StackID
+                aws:ResourceTag/ManagedBy: keepsmith
+                aws:ResourceTag/keepsmith:stack: !Ref StackID
 
   PolicyRoute53:
     Type: AWS::IAM::ManagedPolicy
-    DependsOn: StackforgerStackDeletionRole
+    DependsOn: StackDeletionRole
     Properties:
-      ManagedPolicyName: !Sub "stackforger-stack-${StackID}-route53"
+      ManagedPolicyName: !Sub "keepsmith-stack-${StackID}-route53"
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -404,9 +404,9 @@ Resources:
   # Policy allowing the deploy role to manage specific secrets in SecretsManager.
   PolicySecretsManager:
     Type: AWS::IAM::ManagedPolicy
-    DependsOn: StackforgerStackDeletionRole
+    DependsOn: StackDeletionRole
     Properties:
-      ManagedPolicyName: !Sub "stackforger-stack-${StackID}-secretsmanager"
+      ManagedPolicyName: !Sub "keepsmith-stack-${StackID}-secretsmanager"
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -428,15 +428,15 @@ Resources:
               - secretsmanager:UntagResource
               - secretsmanager:UpdateSecret
             Resource:
-              - !Sub "arn:aws:secretsmanager:*:${AWS::AccountId}:secret:stackforger-mtls-client-key-*"
+              - !Sub "arn:aws:secretsmanager:*:${AWS::AccountId}:secret:keepsmith-mtls-client-key-*"
 
   # Allows the deploy role to read this CloudFormation stack's outputs to retrieve
   # persistent resource identifiers (bucket names, KMS key ARN) at deploy time.
   PolicyCloudFormation:
     Type: AWS::IAM::ManagedPolicy
-    DependsOn: StackforgerStackDeletionRole
+    DependsOn: StackDeletionRole
     Properties:
-      ManagedPolicyName: !Sub "stackforger-stack-${StackID}-cloudformation"
+      ManagedPolicyName: !Sub "keepsmith-stack-${StackID}-cloudformation"
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -444,7 +444,7 @@ Resources:
             Effect: Allow
             Action:
               - cloudformation:DescribeStacks
-            Resource: !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/stackforger-stack-${StackID}/*"
+            Resource: !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/keepsmith-stack-${StackID}/*"
 
           # Delete the stack during an uninstall operation, passing the deletion
           # role to CloudFormation to remove the IAM roles and managed policies
@@ -453,23 +453,23 @@ Resources:
             Effect: Allow
             Action:
               - cloudformation:DeleteStack
-            Resource: !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/stackforger-stack-${StackID}/*"
+            Resource: !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/keepsmith-stack-${StackID}/*"
 
           - Sid: PassDeletionRole
             Effect: Allow
             Action:
               - iam:PassRole
             Resource:
-              - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-deletion-${StackID}"
+              - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-deletion-${StackID}"
             Condition:
               StringEquals:
                 iam:PassedToService: cloudformation.amazonaws.com
 
-  StackforgerStackDeployRole:
+  StackDeployRole:
     Type: AWS::IAM::Role
-    DependsOn: StackforgerStackDeletionRole
+    DependsOn: StackDeletionRole
     Properties:
-      RoleName: !Sub "stackforger-stack-deploy-${StackID}"
+      RoleName: !Sub "keepsmith-stack-deploy-${StackID}"
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -490,15 +490,15 @@ Resources:
         - !Ref PolicyCloudFormation
       Tags:
         - Key: "ManagedBy"
-          Value: "stackforger"
-        - Key: "stackforger:stack"
+          Value: "keepsmith"
+        - Key: "keepsmith:stack"
           Value: !Ref StackID
 
-  StackforgerStackCoreRole:
+  StackCoreRole:
     Type: AWS::IAM::Role
-    DependsOn: StackforgerStackDeletionRole
+    DependsOn: StackDeletionRole
     Properties:
-      RoleName: !Sub "stackforger-stack-core-${StackID}"
+      RoleName: !Sub "keepsmith-stack-core-${StackID}"
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -520,7 +520,7 @@ Resources:
                 Action:
                   - iam:GetRole
                 Resource:
-                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-core-${StackID}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-core-${StackID}"
 
               # Allow the control plane to pass the deletion role to CloudFormation
               # when deleting the stack. CloudFormation assumes the deletion role to
@@ -531,7 +531,7 @@ Resources:
                 Action:
                   - iam:PassRole
                 Resource:
-                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-deletion-${StackID}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-deletion-${StackID}"
                 Condition:
                   StringEquals:
                     iam:PassedToService: cloudformation.amazonaws.com
@@ -555,7 +555,7 @@ Resources:
                   - cloudformation:DescribeStacks
                   - cloudformation:GetTemplate
                 Resource:
-                  - !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/stackforger-stack-${StackID}/*"
+                  - !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/keepsmith-stack-${StackID}/*"
 
               # Empty and delete persistent S3 buckets when the stack is uninstalled
               # with the delete-storage option.
@@ -572,37 +572,37 @@ Resources:
                   - s3:ListBucketVersions
                   - s3:ListMultipartUploadParts
                 Resource:
-                  - !Sub "arn:aws:s3:::stackforger-agent-state-${StackID}-*"
-                  - !Sub "arn:aws:s3:::stackforger-agent-state-${StackID}-*/*"
-                  - !Sub "arn:aws:s3:::stackforger-stack-state-${StackID}-*"
-                  - !Sub "arn:aws:s3:::stackforger-stack-state-${StackID}-*/*"
+                  - !Sub "arn:aws:s3:::keepsmith-agent-${StackID}-*"
+                  - !Sub "arn:aws:s3:::keepsmith-agent-${StackID}-*/*"
+                  - !Sub "arn:aws:s3:::keepsmith-state-${StackID}-*"
+                  - !Sub "arn:aws:s3:::keepsmith-state-${StackID}-*/*"
 
               # Delete empty snapshot and audit-log buckets when the stack is uninstalled.
-              # Stackforger has no object-level access, non-empty buckets are retained for
+              # Keepsmith has no object-level access, non-empty buckets are retained for
               # the customer to clean up manually.
               - Sid: S3DeleteEmptyDataBuckets
                 Effect: Allow
                 Action:
                   - s3:DeleteBucket
                 Resource:
-                  - !Sub "arn:aws:s3:::openbao-snapshots-${StackID}-*"
-                  - !Sub "arn:aws:s3:::openbao-audit-logs-${StackID}-*"
+                  - !Sub "arn:aws:s3:::keepsmith-snapshots-${StackID}-*"
+                  - !Sub "arn:aws:s3:::keepsmith-audit-logs-${StackID}-*"
       Tags:
         - Key: "ManagedBy"
-          Value: "stackforger"
-        - Key: "stackforger:stack"
+          Value: "keepsmith"
+        - Key: "keepsmith:stack"
           Value: !Ref StackID
-        - Key: "stackforger:cf-template-content-sha"
+        - Key: "keepsmith:cf-template-content-sha"
           Value: !Ref CFTemplateContentSHA
 
   # CloudFormation service role used only to delete this stack. It is assumable by
   # CloudFormation (not by the control plane) and scoped to deleting this stack's
   # IAM roles, managed policies and the state bucket policy. Resources it deletes
   # depend on it so that CloudFormation removes it last.
-  StackforgerStackDeletionRole:
+  StackDeletionRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: !Sub "stackforger-stack-deletion-${StackID}"
+      RoleName: !Sub "keepsmith-stack-deletion-${StackID}"
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -614,7 +614,7 @@ Resources:
               StringEquals:
                 aws:SourceAccount: !Ref AWS::AccountId
               ArnLike:
-                aws:SourceArn: !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/stackforger-stack-${StackID}/*"
+                aws:SourceArn: !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/keepsmith-stack-${StackID}/*"
       Policies:
         - PolicyName: deletion
           PolicyDocument:
@@ -631,8 +631,8 @@ Resources:
                   Resource: "*"
                   Condition:
                     StringEquals:
-                      aws:ResourceTag/ManagedBy: stackforger
-                      aws:ResourceTag/stackforger:stack: !Ref StackID
+                      aws:ResourceTag/ManagedBy: keepsmith
+                      aws:ResourceTag/keepsmith:stack: !Ref StackID
                 - !Ref AWS::NoValue
 
               # Delete the stack-scoped IAM roles, including this deletion role.
@@ -647,9 +647,9 @@ Resources:
                   - iam:ListInstanceProfilesForRole
                   - iam:ListRolePolicies
                 Resource:
-                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-deploy-${StackID}"
-                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-core-${StackID}"
-                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-deletion-${StackID}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-deploy-${StackID}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-core-${StackID}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-deletion-${StackID}"
 
               # Delete the stack-scoped managed policies.
               - Sid: DeletePolicies
@@ -662,7 +662,7 @@ Resources:
                   - iam:ListEntitiesForPolicy
                   - iam:ListPolicyVersions
                 Resource:
-                  - !Sub "arn:aws:iam::${AWS::AccountId}:policy/stackforger-stack-${StackID}-*"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:policy/keepsmith-stack-${StackID}-*"
 
               # Delete the state bucket policy so the retained state bucket is left
               # accessible for the customer to remove.
@@ -671,11 +671,11 @@ Resources:
                 Action:
                   - s3:DeleteBucketPolicy
                 Resource:
-                  - !Sub "arn:aws:s3:::stackforger-stack-state-${StackID}-*"
+                  - !Sub "arn:aws:s3:::keepsmith-state-${StackID}-*"
       Tags:
         - Key: "ManagedBy"
-          Value: "stackforger"
-        - Key: "stackforger:stack"
+          Value: "keepsmith"
+        - Key: "keepsmith:stack"
           Value: !Ref StackID
 
   # Persistent S3 buckets and KMS key. These resources survive deploy/undeploy cycles
@@ -687,7 +687,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      BucketName: !Sub "stackforger-stack-state-${StackID}-${AWS::AccountId}-${AWS::Region}-an"
+      BucketName: !Sub "keepsmith-state-${StackID}-${AWS::AccountId}-${AWS::Region}-an"
       BucketNamespace: account-regional
       VersioningConfiguration:
         Status: Enabled
@@ -703,20 +703,20 @@ Resources:
         RestrictPublicBuckets: true
       Tags:
         - Key: ManagedBy
-          Value: stackforger
-        - Key: "stackforger:stack"
+          Value: keepsmith
+        - Key: "keepsmith:stack"
           Value: !Ref StackID
 
   StateBucketPolicy:
     Type: AWS::S3::BucketPolicy
     Condition: StrictStoragePermissions
-    DependsOn: StackforgerStackDeletionRole
+    DependsOn: StackDeletionRole
     Properties:
       Bucket: !Ref StateBucket
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
-          - Sid: DenyNonStackforger
+          - Sid: DenyNonKeepsmith
             Effect: Deny
             Principal: "*"
             Action: "s3:*"
@@ -728,16 +728,16 @@ Resources:
                 # The deletion role is excluded so CloudFormation can delete this
                 # bucket policy during stack teardown.
                 aws:PrincipalArn:
-                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-deploy-${StackID}"
-                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-core-${StackID}"
-                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/stackforger-stack-deletion-${StackID}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-deploy-${StackID}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-core-${StackID}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-deletion-${StackID}"
 
   AgentStateBucket:
     Type: AWS::S3::Bucket
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      BucketName: !Sub "stackforger-agent-state-${StackID}-${AWS::AccountId}-${AWS::Region}-an"
+      BucketName: !Sub "keepsmith-agent-${StackID}-${AWS::AccountId}-${AWS::Region}-an"
       BucketNamespace: account-regional
       BucketEncryption:
         ServerSideEncryptionConfiguration:
@@ -750,8 +750,8 @@ Resources:
         RestrictPublicBuckets: true
       Tags:
         - Key: ManagedBy
-          Value: stackforger
-        - Key: "stackforger:stack"
+          Value: keepsmith
+        - Key: "keepsmith:stack"
           Value: !Ref StackID
 
   SnapshotsBucket:
@@ -759,7 +759,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      BucketName: !Sub "openbao-snapshots-${StackID}-${AWS::AccountId}-${AWS::Region}-an"
+      BucketName: !Sub "keepsmith-snapshots-${StackID}-${AWS::AccountId}-${AWS::Region}-an"
       BucketNamespace: account-regional
       BucketEncryption:
         ServerSideEncryptionConfiguration:
@@ -772,8 +772,8 @@ Resources:
         RestrictPublicBuckets: true
       Tags:
         - Key: ManagedBy
-          Value: stackforger
-        - Key: "stackforger:stack"
+          Value: keepsmith
+        - Key: "keepsmith:stack"
           Value: !Ref StackID
 
   AuditLogsBucket:
@@ -781,7 +781,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      BucketName: !Sub "openbao-audit-logs-${StackID}-${AWS::AccountId}-${AWS::Region}-an"
+      BucketName: !Sub "keepsmith-audit-logs-${StackID}-${AWS::AccountId}-${AWS::Region}-an"
       BucketNamespace: account-regional
       VersioningConfiguration:
         Status: Enabled
@@ -796,8 +796,8 @@ Resources:
         RestrictPublicBuckets: true
       Tags:
         - Key: ManagedBy
-          Value: stackforger
-        - Key: "stackforger:stack"
+          Value: keepsmith
+        - Key: "keepsmith:stack"
           Value: !Ref StackID
 
   SnapshotsBucketPolicy:
@@ -819,12 +819,12 @@ Resources:
             Condition:
               Bool:
                 "aws:SecureTransport": "false"
-          - Sid: DenyStackforgerAccess
+          - Sid: DenyKeepsmithAccess
             Effect: Deny
             Principal:
               AWS:
-                - !GetAtt StackforgerStackDeployRole.Arn
-                - !GetAtt StackforgerStackCoreRole.Arn
+                - !GetAtt StackDeployRole.Arn
+                - !GetAtt StackCoreRole.Arn
             NotAction: "s3:DeleteBucket"
             Resource:
               - !GetAtt SnapshotsBucket.Arn
@@ -849,12 +849,12 @@ Resources:
             Condition:
               Bool:
                 "aws:SecureTransport": "false"
-          - Sid: DenyStackforgerAccess
+          - Sid: DenyKeepsmithAccess
             Effect: Deny
             Principal:
               AWS:
-                - !GetAtt StackforgerStackDeployRole.Arn
-                - !GetAtt StackforgerStackCoreRole.Arn
+                - !GetAtt StackDeployRole.Arn
+                - !GetAtt StackCoreRole.Arn
             NotAction: "s3:DeleteBucket"
             Resource:
               - !GetAtt AuditLogsBucket.Arn
@@ -870,8 +870,8 @@ Resources:
       EnableKeyRotation: true
       Tags:
         - Key: ManagedBy
-          Value: stackforger
-        - Key: "stackforger:stack"
+          Value: keepsmith
+        - Key: "keepsmith:stack"
           Value: !Ref StackID
         - Key: Name
           Value: openbao-auto-unseal-key
@@ -879,7 +879,7 @@ Resources:
   OpenBaoSealKeyEphemeral:
     Type: AWS::KMS::Key
     Condition: DeleteKMSKeyEnabled
-    DependsOn: StackforgerStackDeletionRole
+    DependsOn: StackDeletionRole
     DeletionPolicy: Delete
     UpdateReplacePolicy: Delete
     Properties:
@@ -887,19 +887,19 @@ Resources:
       EnableKeyRotation: true
       Tags:
         - Key: ManagedBy
-          Value: stackforger
-        - Key: "stackforger:stack"
+          Value: keepsmith
+        - Key: "keepsmith:stack"
           Value: !Ref StackID
         - Key: Name
           Value: openbao-auto-unseal-key
 
 Outputs:
   DeployRoleARN:
-    Description: "ARN of the deploy IAM role (assumed by the Stackforger worker)"
-    Value: !GetAtt StackforgerStackDeployRole.Arn
+    Description: "ARN of the deploy IAM role (assumed by the Keepsmith worker)"
+    Value: !GetAtt StackDeployRole.Arn
   CoreRoleARN:
-    Description: "ARN of the core IAM role (assumed by the Stackforger web process)"
-    Value: !GetAtt StackforgerStackCoreRole.Arn
+    Description: "ARN of the core IAM role (assumed by the Keepsmith web process)"
+    Value: !GetAtt StackCoreRole.Arn
   StateBucketName:
     Description: "Name of the Tofu state S3 bucket"
     Value: !Ref StateBucket

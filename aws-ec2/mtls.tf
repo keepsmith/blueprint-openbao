@@ -8,7 +8,7 @@ resource "tls_self_signed_cert" "mtls_ca" {
   is_ca_certificate = true
 
   subject {
-    common_name = "stackforger-mtls-ca"
+    common_name = "keepsmith-mtls-ca"
   }
 
   validity_period_hours = 87600 # 10 years
@@ -29,7 +29,7 @@ resource "tls_cert_request" "mtls_client" {
   private_key_pem = tls_private_key.mtls_client.private_key_pem
 
   subject {
-    common_name  = "stackforger-agent"
+    common_name  = "keepsmith-agent"
     organization = var.stack_id
   }
 }
@@ -48,7 +48,7 @@ resource "tls_locally_signed_cert" "mtls_client" {
 }
 
 resource "aws_secretsmanager_secret" "mtls_client_key" {
-  name                    = "stackforger-mtls-client-key-${var.stack_id}"
+  name                    = "keepsmith-mtls-client-key-${var.stack_id}"
   recovery_window_in_days = 0
 }
 

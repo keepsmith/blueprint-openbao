@@ -7,15 +7,15 @@ provider "aws" {
     content {
       role_arn     = var.customer_role
       external_id  = var.customer_external_id
-      session_name = "stackforger-deploy"
+      session_name = "keepsmith-deploy"
       duration     = "1h"
     }
   }
 
   default_tags {
     tags = {
-      ManagedBy           = "stackforger"
-      "stackforger:stack" = var.stack_id
+      ManagedBy         = "keepsmith"
+      "keepsmith:stack" = var.stack_id
     }
   }
 }
