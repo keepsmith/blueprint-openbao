@@ -165,23 +165,23 @@ resource "terraform_data" "validate_network_vars" {
 variable "agent_url" {
   type        = string
   description = "URL from which to download the agent"
-  default     = "https://stackforger-downloads-development.s3.amazonaws.com/agent/stackforger-agent-linux-amd64-latest"
+  default     = "https://keepsmith-downloads-development.s3.amazonaws.com/agent/keepsmith-agent-linux-amd64-latest"
 }
 
 variable "bootstrap_url" {
   type        = string
   description = "URL from which to download the bootstrap binary"
-  default     = "https://stackforger-downloads-development.s3.amazonaws.com/bootstrap/stackforger-bootstrap-linux-amd64-latest"
+  default     = "https://keepsmith-downloads-development.s3.amazonaws.com/bootstrap/keepsmith-bootstrap-linux-amd64-latest"
 }
 
 variable "signing_public_key_b64" {
   type        = string
-  description = "Armored GPG public key used to verify Stackforger binary signatures"
+  description = "Armored GPG public key used to verify Keepsmith binary signatures"
 }
 
 variable "api_endpoint" {
   type        = string
-  description = "API endpoint, e.g. agent-api.stackforger.com:443"
+  description = "API endpoint, e.g. agent-api.keepsmith.io:443"
   default     = "localhost:9090"
 }
 
@@ -240,7 +240,7 @@ variable "openbao_raft_autopilot_dead_server_last_contact_threshold" {
   default     = "10m"
 }
 
-# The following variables are only used in non-production builds of the Stackforger agent and bootstrap binaries.
+# The following variables are only used in non-production builds of the Keepsmith agent and bootstrap binaries.
 # Production builds ignore these variables, even if they are set.
 
 variable "insecure_install_tailscale" {

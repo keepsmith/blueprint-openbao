@@ -4,7 +4,7 @@
 # resources such as EC2 instances, VPCs, and load balancers are managed by the control
 # plane via OpenTofu, assuming the roles provisioned by this stack.
 #
-# See https://www.stackforger.com/docs/permissions for more information.
+# See https://www.keepsmith.io/docs/permissions for more information.
 AWSTemplateFormatVersion: "2010-09-09"
 Description: "Keepsmith stack-scoped policies and persistent resources for an OpenBao cluster on AWS EC2. Altering or deleting these resources may impact OpenBao operation. To safely remove the CloudFormation stack, uninstall the Keepsmith stack in your Keepsmith console."
 
