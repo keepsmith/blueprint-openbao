@@ -716,7 +716,7 @@ Resources:
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
-          - Sid: DenyNonKeepsmith
+          - Sid: DenyExceptStackRoles
             Effect: Deny
             Principal: "*"
             Action: "s3:*"
