@@ -204,7 +204,8 @@ resource "aws_launch_template" "openbao" {
   }
 
   metadata_options {
-    http_tokens = "required"
+    http_tokens                 = "required"
+    http_put_response_hop_limit = 1
   }
 
   iam_instance_profile {
