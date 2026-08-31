@@ -37,6 +37,11 @@ resource "aws_iam_role_policy" "openbao" {
         Effect   = "Allow"
         Action   = ["ec2:DescribeInstances"]
         Resource = "*"
+        Condition = {
+          StringEquals = {
+            "aws:RequestedRegion" = var.region
+          }
+        }
       },
       {
         Sid    = "KMSAutoUnseal"
