@@ -19,16 +19,3 @@ provider "aws" {
     }
   }
 }
-
-resource "terraform_data" "ha_lock" {
-  input = var.openbao_high_availability
-
-  lifecycle {
-    ignore_changes = [input]
-
-    postcondition {
-      condition     = self.output == var.openbao_high_availability
-      error_message = "Changing openbao_high_availability after initial deployment is not supported"
-    }
-  }
-}

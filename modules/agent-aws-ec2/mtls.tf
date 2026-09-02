@@ -1,3 +1,6 @@
+# This mTLS CA and client certificate authenticate the agent node to the
+# control plane's API. Owned by this module rather than the calling stack
+# config, since it's identical for every agent node regardless of stack type.
 resource "tls_private_key" "mtls_ca" {
   algorithm = "RSA"
   rsa_bits  = 4096

@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+metadata_token="$(curl -X PUT -sf --retry 5 --retry-delay 2 \
+  -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' \
+  http://169.254.169.254/latest/api/token)"
+metadata() {
+  curl -sf -H "X-aws-ec2-metadata-token: $metadata_token" "http://169.254.169.254/latest/meta-data/$1"
+}
+
+instance_id="$(metadata instance-id)"
+instance_type="$(metadata instance-type)"
+region="$(metadata placement/region)"
+
+mkdir -p /etc/keepsmith
+
+cat > /etc/keepsmith/agent.env <<KEEPSMITH_ENV_EOF
+KEEPSMITH_STACK_ID='${stack_id}'
+KEEPSMITH_API_ENDPOINT='${agent_api_endpoint}'
+KEEPSMITH_API_CA_CERT_PEM='${api_ca_cert_pem}'
+KEEPSMITH_API_MTLS_CLIENT_CERT_PEM='${api_mtls_client_cert_pem}'
+KEEPSMITH_API_MTLS_CLIENT_KEY_SECRET_ARN='${mtls_client_key_secret_arn}'
+AWS_REGION='$region'
+KEEPSMITH_AWS_EC2_INSTANCE_ID='$instance_id'
+KEEPSMITH_AWS_EC2_INSTANCE_TYPE='$instance_type'
+%{ if development_install_tailscale ~}
+TAILSCALE_INSTALL='true'
+TAILSCALE_AUTH_KEY='${development_tailscale_auth_key}'
+%{ endif ~}
+%{ for key, value in stack_env ~}
+${key}='${value}'
+%{ endfor ~}
+KEEPSMITH_ENV_EOF
+chmod 0600 /etc/keepsmith/agent.env
+
+work_dir="$(mktemp -d)"
+trap 'rm -rf "$work_dir"' EXIT
+
+curl --retry 5 --retry-delay 5 --retry-all-errors --fail --silent --show-error --location \
+  --output "$work_dir/keepsmith-agent" "${agent_url}"
+
+gpg_home="$work_dir/gnupg"
+mkdir -m 700 "$gpg_home"
+echo "${signing_public_key_b64}" | base64 -d | gpg --homedir "$gpg_home" --import
+
+curl --retry 5 --retry-delay 5 --retry-all-errors --fail --silent --show-error --location \
+  --output "$work_dir/keepsmith-agent.sig" "${agent_url}.sig"
+gpg --homedir "$gpg_home" --verify "$work_dir/keepsmith-agent.sig" "$work_dir/keepsmith-agent"
+
+install -m 0755 "$work_dir/keepsmith-agent" /usr/local/bin/keepsmith-agent
+
+systemctl enable --now keepsmith-agent.service

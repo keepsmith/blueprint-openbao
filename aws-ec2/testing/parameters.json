@@ -1,0 +1,14 @@
+[
+  { "ParameterKey": "StackId", "ParameterValue": "cftest003" },
+  { "ParameterKey": "PrincipalArn", "ParameterValue": "arn:aws:iam::793524670471:role/aws-reserved/sso.amazonaws.com/eu-west-1/AWSReservedSSO_AdministratorAccess_bbbd26b6371e2471" },
+  { "ParameterKey": "TemplateContentSha", "ParameterValue": "smoke-test" },
+
+  { "ParameterKey": "AmiId", "ParameterValue": "ami-07ebc7689bf047e0a" },
+
+  { "ParameterKey": "OpenBaoRootCredentialsSecretName", "ParameterValue": "keepsmith-openbao-root-cftest003" },
+  { "ParameterKey": "OpenBaoDnsName", "ParameterValue": "vault.keepsmith.internal" },
+
+  { "ParameterKey": "OpenBaoAsgMinSize", "ParameterValue": "1" },
+  { "ParameterKey": "OpenBaoAsgMaxSize", "ParameterValue": "1" },
+  { "ParameterKey": "OpenBaoRaftAutopilotMinQuorum", "ParameterValue": "1" }
+]
