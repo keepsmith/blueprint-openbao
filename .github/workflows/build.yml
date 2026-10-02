@@ -36,3 +36,7 @@ jobs:
       - name: tofu validate
         run: tofu validate
         working-directory: ${{ matrix.module }}
+
+      - name: cfn-lint
+        run: 'cfn-lint -I *.yml'
+        working-directory: ${{ matrix.module }}
