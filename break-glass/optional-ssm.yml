@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: "2010-09-09"
 Description: "Break-glass: grants Keepsmith's deploy role permission to enable SSM access on OpenBao nodes for the specified stack."
 
 Parameters:
-  StackID:
+  StackId:
     Type: String
     Description: "The Keepsmith stack short ID. Must match the stack for which SSM access is being enabled."
 
@@ -10,7 +10,7 @@ Resources:
   SSMCapabilityPolicy:
     Type: AWS::IAM::Policy
     Properties:
-      PolicyName: !Sub "keepsmith-stack-${StackID}-ssm-break-glass"
+      PolicyName: !Sub "keepsmith-stack-${StackId}-ssm-break-glass"
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
@@ -23,7 +23,7 @@ Resources:
             Condition:
               StringEquals:
                 iam:ResourceTag/ManagedBy: keepsmith
-                iam:ResourceTag/keepsmith:stack: !Ref StackID
+                iam:ResourceTag/keepsmith:stack: !Ref StackId
                 iam:PolicyARN: "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
       Roles:
-        - !Sub "keepsmith-stack-deploy-${StackID}"
+        - !Sub "keepsmith-stack-deploy-${StackId}"
