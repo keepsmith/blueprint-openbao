@@ -1,8 +1,12 @@
 module "agent" {
   source = "../modules/agent-aws-ec2"
 
-  // The agent requires a network connection.
-  depends_on = [aws_route.private_default]
+  // The agent requires a network connection and internal DNS.
+  depends_on = [
+    aws_route.private_default,
+    aws_route53_record.internal_soa,
+    aws_route53_record.openbao,
+  ]
 
   stack_id          = var.stack_id
   subnet_ids        = split(",", data.aws_cloudformation_stack.openbao.outputs["PrivateSubnetIds"])

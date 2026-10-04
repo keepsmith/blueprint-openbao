@@ -1,0 +1,1599 @@
+# This CloudFormation template is deployed and owned entirely by the customer.
+# It grants initial IAM permissions to allow Keepsmith to operate in your AWS
+# account, provisions the persistent AWS resources that survive the
+# deploy/undeploy lifecycle (S3 buckets and KMS auto-unseal key), and
+# provisions the network and compute for the OpenBao cluster itself: the VPC,
+# the EC2 instance role/profile (which holds kms:Decrypt on the auto-unseal
+# key), the launch template (AMI, user data, block device mappings), and the
+# Auto Scaling Group.
+AWSTemplateFormatVersion: "2010-09-09"
+Description: "Keepsmith stack-scoped policies, persistent resources, network, and compute for an OpenBao cluster on AWS EC2. Altering or deleting these resources may impact OpenBao operation. To safely remove the CloudFormation stack, uninstall the Keepsmith stack in your Keepsmith console."
+
+Metadata:
+  AWS::CloudFormation::Interface:
+    ParameterGroups:
+      - Label:
+          default: "Network Configuration"
+        Parameters:
+          - ExistingVpcId
+          - ExistingSubnetIds
+          - OpenBaoApiClientCidr
+      - Label:
+          default: "Stack Configuration — Controlled by Keepsmith (do not edit)"
+        Parameters:
+          - StackId
+          - PrincipalArn
+          - TemplateContentSha
+          - StoragePermissions
+          - RetainKmsKey
+          - AmiId
+          - AmiOwnerAccountId
+          - InstanceType
+          - OpenBaoAsgMinSize
+          - OpenBaoAsgMaxSize
+          - OpenBaoRootVolumeSize
+          - OpenBaoLogVolumeSize
+          - OpenBaoDataVolumeSize
+          - OpenBaoDeleteDataVolumesOnTermination
+          - OpenBaoRootCredentialsSecretName
+          - OpenBaoDnsName
+          - OpenBaoLogLevel
+          - OpenBaoRaftAutopilotMinQuorum
+          - OpenBaoRaftAutopilotDeadServerLastContactThreshold
+          - OpenBaoRecoveryShares
+          - OpenBaoRecoveryThreshold
+          - OpenBaoNodectlPort
+    ParameterLabels:
+      ExistingVpcId:
+        default: "Existing VPC"
+      ExistingSubnetIds:
+        default: "Subnets"
+      OpenBaoApiClientCidr:
+        default: "OpenBao client CIDR"
+
+Parameters:
+  ExistingVpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: "Existing VPC to deploy into."
+
+  ExistingSubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: "Subnets for the OpenBao Auto Scaling Group. Must be PRIVATE subnets. Selecting public subnets will result in an undeployable stack."
+
+  OpenBaoApiClientCidr:
+    Type: String
+    AllowedPattern: '^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$'
+    ConstraintDescription: "Must be a CIDR block such as 10.0.0.0/16."
+    Description: "CIDR block allowed to reach the OpenBao API on port 8200. Use the CIDR of your VPC (for example 10.0.0.0/16), or the narrowest range that covers your OpenBao clients."
+
+  StackId:
+    Type: String
+    Description: "The Keepsmith unique stack ID. Do not edit."
+
+  PrincipalArn:
+    Type: String
+    Description: "The ARN of the principal allowed to assume this role (Keepsmith's AWS account). Do not edit."
+
+  TemplateContentSha:
+    Type: String
+    Description: "The content SHA of the CloudFormation template file. Used for detecting updates to the template schema. Do not edit."
+
+  StoragePermissions:
+    Type: String
+    Default: strict
+    AllowedValues:
+      - strict
+      - non_strict
+    Description: "When strict, the Tofu state and runtime buckets deny object access to all principals except the stack's roles. Do not edit."
+
+  RetainKmsKey:
+    Type: String
+    Default: "true"
+    AllowedValues:
+      - "true"
+      - "false"
+    Description: "When true, the KMS auto-unseal key is retained on stack deletion. Do not edit."
+
+  AmiId:
+    Type: AWS::EC2::Image::Id
+    Description: "AMI ID for the OpenBao nodes, built by Keepsmith's packer-templates pipeline. Do not edit."
+
+  AmiOwnerAccountId:
+    Type: String
+    AllowedPattern: "^[0-9]{12}$"
+    Description: "The AWS account ID that owns Keepsmith's AMIs. Keepsmith can only launch instances from AMIs owned by this account. Do not edit."
+
+  InstanceType:
+    Type: String
+    Default: t2.micro
+    Description: "EC2 instance type for the OpenBao nodes. Do not edit."
+
+  OpenBaoAsgMinSize:
+    Type: Number
+    Default: 0
+    Description: "OpenBao ASG minimum size. Set by the control plane at deployment time. Must be zero at install time. Do not edit."
+
+  OpenBaoAsgMaxSize:
+    Type: Number
+    Default: 7
+    Description: "OpenBao ASG maximum size. Set by the control plane at deployment time. Do not edit."
+
+  OpenBaoRootVolumeSize:
+    Type: Number
+    Default: 20
+    Description: "Size in GB of the root EBS volume. Do not edit."
+
+  OpenBaoLogVolumeSize:
+    Type: Number
+    Default: 10
+    Description: "Size in GB of the EBS volume mounted at /var/log/openbao. Do not edit."
+
+  OpenBaoDataVolumeSize:
+    Type: Number
+    Default: 25
+    Description: "Size in GB of the EBS volume mounted at /opt/openbao. Do not edit."
+
+  OpenBaoDeleteDataVolumesOnTermination:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: "Whether data volumes are deleted on instance termination. Do not edit."
+
+  OpenBaoRootCredentialsSecretName:
+    Type: String
+    Description: "Name of the Secrets Manager secret in which to store the root and recovery tokens. The secret can only be read by the customer. Keepsmith only writes to it. Do not edit."
+
+  OpenBaoDnsName:
+    Type: String
+    Description: "Internal DNS name of the OpenBao cluster, e.g. vault.keepsmith.internal. Do not edit."
+
+  OpenBaoLogLevel:
+    Type: String
+    Default: info
+    Description: "OpenBao log level. Do not edit."
+
+  OpenBaoRaftAutopilotMinQuorum:
+    Type: Number
+    Default: 3
+    Description: "OpenBao Raft auto-pilot minimum quorum. Do not edit."
+
+  OpenBaoRaftAutopilotDeadServerLastContactThreshold:
+    Type: String
+    Default: 10m
+    Description: "OpenBao Raft auto-pilot dead server last contact threshold. Do not edit."
+
+  OpenBaoRecoveryShares:
+    Type: Number
+    Default: 1
+    Description: "OpenBao recovery shares. Do not edit."
+
+  OpenBaoRecoveryThreshold:
+    Type: Number
+    Default: 1
+    Description: "OpenBao recovery threshold. Do not edit."
+
+  OpenBaoNodectlPort:
+    Type: Number
+    Default: 3000
+    Description: "Listen port for keepsmith-openbao-nodectl process. Do not edit."
+
+Rules:
+  VpcIdRequired:
+    Assertions:
+      - Assert: !Not [!Equals [!Ref ExistingVpcId, ""]]
+        AssertDescription: "ExistingVpcId is required. Please select a VPC."
+
+Conditions:
+  StrictStoragePermissions: !Equals [!Ref StoragePermissions, strict]
+  RetainKmsKeyEnabled: !Equals [!Ref RetainKmsKey, "true"]
+  DeleteKmsKeyEnabled: !Equals [!Ref RetainKmsKey, "false"]
+
+Resources:
+  # StackDeployRole is the trusted IAM role depended on by Keepsmith control plane background processes. It is mostly
+  # used by OpenTofu.
+  StackDeployRole:
+    Type: AWS::IAM::Role
+    DependsOn: StackDeletionRole
+    Properties:
+      RoleName: !Sub "keepsmith-stack-deploy-${StackId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref PrincipalArn
+            Action: "sts:AssumeRole"
+            Condition:
+              StringEquals:
+                "sts:ExternalId": !Ref StackId
+      ManagedPolicyArns:
+        - !Ref PolicyIAM
+        - !Ref PolicyCompute
+        - !Ref PolicyS3
+        - !Ref PolicyRoute53
+        - !Ref PolicySecretsManager
+        - !Ref PolicyCloudFormation
+      Tags:
+        - Key: "ManagedBy"
+          Value: "keepsmith"
+        - Key: "keepsmith:stack"
+          Value: !Ref StackId
+
+  # StackCoreRole is a more minimal IAM role depended on by other Keepsmith control plane processes. It is intentionally
+  # more minimal to help enforce the principle of least privilege.
+  StackCoreRole:
+    Type: AWS::IAM::Role
+    DependsOn: StackDeletionRole
+    Properties:
+      RoleName: !Sub "keepsmith-stack-core-${StackId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              AWS: !Ref PrincipalArn
+            Action: "sts:AssumeRole"
+            Condition:
+              StringEquals:
+                "sts:ExternalId": !Ref StackId
+      Policies:
+        - PolicyName: core
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: IAMGetSelf
+                Effect: Allow
+                Action:
+                  - iam:GetRole
+                Resource:
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-core-${StackId}"
+
+              # Update the permissions CF stack.
+              - Sid: CloudFormation
+                Effect: Allow
+                Action:
+                  - cloudformation:CreateChangeSet
+                  - cloudformation:DescribeStacks
+                Resource:
+                  - !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/keepsmith-stack-${StackId}/*"
+
+      Tags:
+        - Key: "ManagedBy"
+          Value: "keepsmith"
+        - Key: "keepsmith:stack"
+          Value: !Ref StackId
+        - Key: "keepsmith:cf-template-content-sha"
+          Value: !Ref TemplateContentSha
+
+  # CloudFormation service role used only to delete this stack. It is assumable by
+  # CloudFormation (not by the control plane). Resources it deletes depend on it so
+  # that CloudFormation removes it last.
+  StackDeletionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub "keepsmith-stack-deletion-${StackId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cloudformation.amazonaws.com
+            Action: "sts:AssumeRole"
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              ArnLike:
+                aws:SourceArn: !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/keepsmith-stack-${StackId}/*"
+      Policies:
+        - PolicyName: deletion
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # Schedule deletion of the auto-unseal key when it is not retained.
+              - !If
+                - DeleteKmsKeyEnabled
+                - Sid: ScheduleKeyDeletion
+                  Effect: Allow
+                  Action:
+                    - kms:DescribeKey
+                    - kms:ScheduleKeyDeletion
+                  Resource: "*"
+                  Condition:
+                    StringEquals:
+                      aws:ResourceTag/ManagedBy: keepsmith
+                      aws:ResourceTag/keepsmith:stack: !Ref StackId
+                - !Ref AWS::NoValue
+
+              # Delete the stack-scoped IAM roles, including this deletion role.
+              - Sid: DeleteRoles
+                Effect: Allow
+                Action:
+                  - iam:DeleteRole
+                  - iam:DeleteRolePolicy
+                  - iam:DetachRolePolicy
+                  - iam:GetRole
+                  - iam:ListAttachedRolePolicies
+                  - iam:ListInstanceProfilesForRole
+                  - iam:ListRolePolicies
+                Resource:
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-deploy-${StackId}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-core-${StackId}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-deletion-${StackId}"
+
+              # Delete the stack-scoped managed policies.
+              - Sid: DeletePolicies
+                Effect: Allow
+                Action:
+                  - iam:DeletePolicy
+                  - iam:DeletePolicyVersion
+                  - iam:GetPolicy
+                  - iam:GetPolicyVersion
+                  - iam:ListEntitiesForPolicy
+                  - iam:ListPolicyVersions
+                Resource:
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:policy/keepsmith-stack-${StackId}-*"
+
+              # Delete the Tofu state and runtime bucket policies so retained
+              # buckets are left accessible for the customer to remove.
+              - Sid: DeleteBucketPolicies
+                Effect: Allow
+                Action:
+                  - s3:DeleteBucketPolicy
+                Resource:
+                  - !Sub "arn:aws:s3:::keepsmith-state-${StackId}-*"
+                  - !Sub "arn:aws:s3:::keepsmith-runtime-${StackId}-*"
+
+              # Delete the network resources. Most
+              # of these EC2 actions don't support resource-level permissions
+              # on a specific ARN pattern, hence Resource: "*" scoped by the
+              # stack's own tags instead (same approach as ScheduleKeyDeletion
+              # above).
+              - Sid: DeleteSecurityGroups
+                Effect: Allow
+                Action:
+                  - ec2:DeleteSecurityGroup
+                  - ec2:RevokeSecurityGroupEgress
+                  - ec2:RevokeSecurityGroupIngress
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    aws:ResourceTag/ManagedBy: keepsmith
+                    aws:ResourceTag/keepsmith:stack: !Ref StackId
+
+              - Sid: DeleteLaunchTemplate
+                Effect: Allow
+                Action:
+                  - ec2:DeleteLaunchTemplate
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    aws:ResourceTag/ManagedBy: keepsmith
+                    aws:ResourceTag/keepsmith:stack: !Ref StackId
+
+              # Delete the OpenBao and agent instance roles, profiles and policies.
+              - Sid: DeleteInstanceRole
+                Effect: Allow
+                Action:
+                  - iam:DeleteInstanceProfile
+                  - iam:DeleteRole
+                  - iam:DeleteRolePolicy
+                  - iam:DetachRolePolicy
+                  - iam:GetInstanceProfile
+                  - iam:GetRole
+                  - iam:ListAttachedRolePolicies
+                  - iam:ListInstanceProfilesForRole
+                  - iam:ListRolePolicies
+                  - iam:RemoveRoleFromInstanceProfile
+                Resource:
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-openbao-instance-role-${StackId}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:instance-profile/keepsmith-openbao-instance-profile-${StackId}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-agent-${StackId}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:instance-profile/keepsmith-agent-${StackId}"
+
+              - Sid: DeleteAutoScalingGroup
+                Effect: Allow
+                Action:
+                  - autoscaling:DeleteAutoScalingGroup
+                  - autoscaling:UpdateAutoScalingGroup
+                Resource:
+                  - !Sub "arn:aws:autoscaling:${AWS::Region}:${AWS::AccountId}:autoScalingGroup:*:autoScalingGroupName/openbao-asg-${StackId}"
+
+              # None of these Describe actions support resource-level
+              # permissions at all, hence Resource: "*" with no condition.
+              - Sid: DescribeForDeletion
+                Effect: Allow
+                Action:
+                  - autoscaling:DescribeAutoScalingGroups
+                  - autoscaling:DescribeScalingActivities
+                  - ec2:DescribeInternetGateways
+                  - ec2:DescribeRouteTables
+                  - ec2:DescribeSubnets
+                  - ec2:DescribeVpcAttribute
+                  - ec2:DescribeVpcs
+                Resource: "*"
+
+              - Sid: DeleteKmsKey
+                Effect: Allow
+                Action:
+                  - kms:DescribeKey
+                  - kms:ScheduleKeyDeletion
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    aws:ResourceTag/ManagedBy: keepsmith
+                    aws:ResourceTag/keepsmith:stack: !Ref StackId
+      Tags:
+        - Key: "ManagedBy"
+          Value: "keepsmith"
+        - Key: "keepsmith:stack"
+          Value: !Ref StackId
+
+  # PolicyIAM is attached to the deploy role, owned by the control plane. It is primarily used by OpenTofu to apply
+  # deploy-time changes to the infrastructure.
+  PolicyIAM:
+    Type: AWS::IAM::ManagedPolicy
+    DependsOn: StackDeletionRole
+    Properties:
+      ManagedPolicyName: !Sub "keepsmith-stack-${StackId}-iam"
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          # IAM instance role - pass to EC2. See AgentInstanceRole in this template.
+          - Sid: IAMPassRole
+            Effect: Allow
+            Action:
+              - iam:PassRole
+            Resource:
+              - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-agent-${StackId}"
+            Condition:
+              StringEquals:
+                iam:PassedToService: ec2.amazonaws.com
+
+          # IAM service-linked roles.
+          #
+          # Required for ELB and Auto Scaling to create their service-linked roles on
+          # first use in the account. Scoped to specific services only.
+          - Sid: IAMServiceLinkedRoles
+            Effect: Allow
+            Action:
+              - iam:CreateServiceLinkedRole
+            Resource:
+              - "arn:aws:iam::*:role/aws-service-role/elasticloadbalancing.amazonaws.com/*"
+              - "arn:aws:iam::*:role/aws-service-role/autoscaling.amazonaws.com/*"
+            Condition:
+              StringEquals:
+                iam:AWSServiceName:
+                  - elasticloadbalancing.amazonaws.com
+                  - autoscaling.amazonaws.com
+
+  # PolicyCompute is attached to the deploy role, owned by the control plane.
+  # It is used to deploy and manage compute in the linked stack.
+  PolicyCompute:
+    Type: AWS::IAM::ManagedPolicy
+    DependsOn: StackDeletionRole
+    Properties:
+      ManagedPolicyName: !Sub "keepsmith-stack-${StackId}-ec2-asg-elb"
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          # Read-only operations across EC2, ELB, and Auto Scaling.
+          #
+          # Describe/List actions are not resource-level in IAM. Resource: * is required and
+          # aws:ResourceTag conditions cannot be applied.
+          - Sid: ComputeRead
+            Effect: Allow
+            Action:
+              - autoscaling:Describe*
+              - ec2:Describe*
+              - elasticloadbalancing:Describe*
+            Resource: "*"
+
+          # Create operations across EC2, ELB, and Auto Scaling.
+          - Sid: ComputeCreate
+            Effect: Allow
+            Action:
+              - autoscaling:CreateAutoScalingGroup
+              - ec2:AllocateAddress
+              - ec2:CreateLaunchTemplate
+              - ec2:CreateNatGateway
+              - elasticloadbalancing:Create*
+            Resource: "*"
+            Condition:
+              StringEquals:
+                aws:RequestTag/ManagedBy: keepsmith
+                aws:RequestTag/keepsmith:stack: !Ref StackId
+
+          # EC2 create resources inside an existing VPC.
+          #
+          # Ensures that parent resources (subnets, elastic IPs) used during
+          # creation are themselves managed by Keepsmith.
+          - Sid: EC2CreateInVpc
+            Effect: Allow
+            Action:
+              - ec2:CreateNatGateway
+            Resource:
+              - !Sub "arn:aws:ec2:*:${AWS::AccountId}:subnet/*"
+              - !Sub "arn:aws:ec2:*:${AWS::AccountId}:elastic-ip/*"
+            Condition:
+              StringEquals:
+                aws:ResourceTag/ManagedBy: keepsmith
+                aws:ResourceTag/keepsmith:stack: !Ref StackId
+
+          # EC2 tag resources during creation.
+          #
+          # Gated on ec2:CreateAction so this cannot be used to tag existing resources.
+          # Tag keys are restricted to ManagedBy, Name and keepsmith:* prefixed keys.
+          - Sid: EC2CreateTags
+            Effect: Allow
+            Action:
+              - ec2:CreateTags
+            Resource: "*"
+            Condition:
+              StringLike:
+                ec2:CreateAction: "*"
+              ForAllValues:StringLike:
+                aws:TagKeys:
+                  - ManagedBy
+                  - Name
+                  - keepsmith:*
+
+          # Manage existing resources across EC2, ELB, and Auto Scaling.
+          #
+          # Scoped to resources already tagged as being managed by Keepsmith.
+          - Sid: ComputeManage
+            Effect: Allow
+            Action:
+              - autoscaling:Attach*
+              - autoscaling:CreateOrUpdateTags
+              - autoscaling:Delete*
+              - autoscaling:Detach*
+              - autoscaling:ResumeProcesses
+              - autoscaling:SetDesiredCapacity
+              - autoscaling:SuspendProcesses
+              - autoscaling:TerminateInstanceInAutoScalingGroup
+              - autoscaling:UpdateAutoScalingGroup
+              - ec2:CreateLaunchTemplateVersion
+              - ec2:CreateRoute
+              - ec2:DeleteLaunchTemplate
+              - ec2:DeleteLaunchTemplateVersions
+              - ec2:DeleteNatGateway
+              - ec2:DeleteRoute
+              - ec2:DeleteTags
+              - ec2:ModifyLaunchTemplate
+              - ec2:ReleaseAddress
+              - ec2:TerminateInstances
+              - elasticloadbalancing:Add*
+              - elasticloadbalancing:Delete*
+              - elasticloadbalancing:Modify*
+              - elasticloadbalancing:Remove*
+            Resource: "*"
+            Condition:
+              StringEquals:
+                aws:ResourceTag/ManagedBy: keepsmith
+                aws:ResourceTag/keepsmith:stack: !Ref StackId
+
+          # Explicitly deny mutating launch templates for customer-owned resources, specifically OpenBao launch
+          # templates. This ensures that the kms:decrypt permission for the unseal key remains inaccessible to
+          # dynamically launched Keepsmith code.
+          - Sid: DenyMutateOpenBaoLaunchTemplate
+            Effect: Deny
+            Action:
+              - ec2:CreateLaunchTemplateVersion
+              - ec2:CreateTags
+              - ec2:DeleteLaunchTemplate
+              - ec2:DeleteLaunchTemplateVersions
+              - ec2:DeleteTags
+              - ec2:ModifyLaunchTemplate
+            Resource: "*"
+            Condition:
+              StringEquals:
+                aws:ResourceTag/keepsmith:owner: customer
+
+          # EC2 disassociate operations.
+          #
+          # DisassociateAddress uses association IDs
+          # (eipassoc-*) rather than resource IDs, so aws:ResourceTag conditions
+          # always fail. This cannot be ABAC-scoped.
+          - Sid: EC2Disassociate
+            Effect: Allow
+            Action:
+              - ec2:DisassociateAddress
+            Resource: "*"
+
+          # EC2 run instances. Not used directly, but Auto Scaling checks the caller may launch from the launch template
+          # when creating or updating the agent ASG. iam:PassRole is scoped to the agent role only, so this cannot be used
+          # to launch OpenBao nodes.
+          - Sid: EC2RunInstances
+            Effect: Allow
+            Action:
+              - ec2:RunInstances
+            Resource:
+              - !Sub "arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:launch-template/*"
+              - !Sub "arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:security-group/*"
+            Condition:
+              StringEquals:
+                aws:ResourceTag/ManagedBy: keepsmith
+                aws:ResourceTag/keepsmith:stack: !Ref StackId
+          - Sid: EC2RunInstancesSubnets
+            Effect: Allow
+            Action:
+              - ec2:RunInstances
+            Resource:
+              - !Sub "arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:subnet/*"
+            Condition:
+              StringEquals:
+                ec2:Vpc: !Sub "arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:vpc/${ExistingVpcId}"
+          - Sid: EC2RunInstancesLaunchedResources
+            Effect: Allow
+            Action:
+              - ec2:RunInstances
+            Resource:
+              - !Sub "arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:instance/*"
+              - !Sub "arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:network-interface/*"
+              - !Sub "arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:volume/*"
+          - Sid: EC2RunInstancesImage
+            Effect: Allow
+            Action:
+              - ec2:RunInstances
+            Resource:
+              - !Sub "arn:aws:ec2:${AWS::Region}::image/*"
+            Condition:
+              StringEquals:
+                ec2:Owner: !Ref AmiOwnerAccountId
+
+  # PolicyS3 is attached to the deploy role, owned by the control plane.
+  # It is used to provide access to S3 buckets as required by Keepsmith.
+  PolicyS3:
+    Type: AWS::IAM::ManagedPolicy
+    DependsOn: StackDeletionRole
+    Properties:
+      ManagedPolicyName: !Sub "keepsmith-stack-${StackId}-s3"
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          # S3 - list all buckets.
+          #
+          # Required by the Tofu S3 state backend. Cannot be scoped to specific buckets.
+          - Sid: S3ListBuckets
+            Effect: Allow
+            Action:
+              - s3:ListAllMyBuckets
+            Resource: "*"
+
+          # S3 - manage the Tofu state bucket and objects.
+          #
+          # Scoped to specific bucket name prefixes tied to the stack ID.
+          # S3 does not support ABAC via resource tags, so ARN-based scoping is used instead.
+          - Sid: S3ManageBuckets
+            Effect: Allow
+            Action:
+              - s3:Delete*
+              - s3:Get*
+              - s3:List*
+              - s3:Put*
+            Resource:
+              - !Sub "arn:aws:s3:::keepsmith-state-${StackId}-*"
+              - !Sub "arn:aws:s3:::keepsmith-state-${StackId}-*/*"
+
+          # S3 - empty and delete the runtime bucket during uninstall.
+          #
+          # Reading and writing objects is not granted.
+          - Sid: S3DrainRuntimeBucket
+            Effect: Allow
+            Action:
+              - s3:DeleteBucket
+              - s3:DeleteObject
+              - s3:DeleteObjectVersion
+              - s3:ListBucket
+              - s3:ListBucketVersions
+            Resource:
+              - !Sub "arn:aws:s3:::keepsmith-runtime-${StackId}-*"
+              - !Sub "arn:aws:s3:::keepsmith-runtime-${StackId}-*/*"
+
+          # S3 - delete the empty snapshot and audit-log buckets during uninstall.
+          #
+          # Object-level access is denied by the bucket policies, so non-empty
+          # buckets are retained for the customer to clean up.
+          - Sid: S3DeleteEmptyDataBuckets
+            Effect: Allow
+            Action:
+              - s3:DeleteBucket
+            Resource:
+              - !Sub "arn:aws:s3:::keepsmith-snapshots-${StackId}-*"
+              - !Sub "arn:aws:s3:::keepsmith-audit-logs-${StackId}-*"
+
+  # PolicyRoute53 is attached to the deploy role, owned by the control plane.
+  # It is used to deploy and manage DNS resources.
+  PolicyRoute53:
+    Type: AWS::IAM::ManagedPolicy
+    DependsOn: StackDeletionRole
+    Properties:
+      ManagedPolicyName: !Sub "keepsmith-stack-${StackId}-route53"
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          # Route53 global - no resource-level support for these actions.
+          - Sid: Route53Global
+            Effect: Allow
+            Action:
+              - route53:CreateHostedZone
+              - route53:ListHostedZones
+            Resource: "*"
+
+          # Route53 change propagation - scoped to change ARNs.
+          - Sid: Route53Changes
+            Effect: Allow
+            Action:
+              - route53:GetChange
+            Resource: "arn:aws:route53:::change/*"
+
+          # Route53 zone operations - ARN-scoped only.
+          #
+          # Route53 is a global service and does not pass resource tags to the IAM
+          # authorization context, so aws:ResourceTag conditions are not evaluated.
+          # Scoped to hosted zone ARNs as the best available constraint.
+          - Sid: Route53ZoneOperations
+            Effect: Allow
+            Action:
+              - route53:AssociateVPCWithHostedZone
+              - route53:ChangeResourceRecordSets
+              - route53:ChangeTagsForResource
+              - route53:DeleteHostedZone
+              - route53:DisassociateVPCFromHostedZone
+              - route53:GetHostedZone
+              - route53:ListResourceRecordSets
+              - route53:ListTagsForResource
+              - route53:UpdateHostedZoneComment
+            Resource: "arn:aws:route53:::hostedzone/*"
+
+  # PolicySecretsManager is attached to the deploy role, owned by the control plane.
+  # It is used to deploy and manage specific secrets.
+  PolicySecretsManager:
+    Type: AWS::IAM::ManagedPolicy
+    DependsOn: StackDeletionRole
+    Properties:
+      ManagedPolicyName: !Sub "keepsmith-stack-${StackId}-secretsmanager"
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          # Secrets Manager - manage runtime secrets access.
+          #
+          # This is needed for only one purpose - to allow the control plane access to the stack-generated mTLS client
+          # key, used for securing communication with the Keepsmith API. Scoped by ARN prefix.
+          - Sid: SecretsManagerManageKeys
+            Effect: Allow
+            Action:
+              - secretsmanager:CreateSecret
+              - secretsmanager:DeleteSecret
+              - secretsmanager:DescribeSecret
+              - secretsmanager:GetResourcePolicy
+              - secretsmanager:GetSecretValue
+              - secretsmanager:ListSecretVersionIds
+              - secretsmanager:PutSecretValue
+              - secretsmanager:TagResource
+              - secretsmanager:UntagResource
+              - secretsmanager:UpdateSecret
+            Resource:
+              - !Sub "arn:aws:secretsmanager:*:${AWS::AccountId}:secret:keepsmith-mtls-client-key-*"
+
+  # Allows the deploy role to read this CloudFormation stack's outputs to retrieve
+  # resource identifiers at deploy time.
+  PolicyCloudFormation:
+    Type: AWS::IAM::ManagedPolicy
+    DependsOn: StackDeletionRole
+    Properties:
+      ManagedPolicyName: !Sub "keepsmith-stack-${StackId}-cloudformation"
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: CloudFormationDescribeStack
+            Effect: Allow
+            Action:
+              - cloudformation:DescribeStacks
+              # Required by the aws_cloudformation_stack Tofu data source only.
+              - cloudformation:GetTemplate
+            Resource: !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/keepsmith-stack-${StackId}/*"
+
+          # Delete the stack during an uninstall operation.
+          - Sid: CloudFormationDelete
+            Effect: Allow
+            Action:
+              - cloudformation:DeleteStack
+            Resource: !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/keepsmith-stack-${StackId}/*"
+          - Sid: PassDeletionRole
+            Effect: Allow
+            Action:
+              - iam:PassRole
+            Resource:
+              - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-deletion-${StackId}"
+            Condition:
+              StringEquals:
+                iam:PassedToService: cloudformation.amazonaws.com
+
+  # Persistent S3 buckets and KMS key.
+
+  TofuStateBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "keepsmith-state-${StackId}-${AWS::AccountId}-${AWS::Region}-an"
+      BucketNamespace: account-regional
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: aws:kms
+            BucketKeyEnabled: true
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: ManagedBy
+          Value: keepsmith
+        - Key: "keepsmith:stack"
+          Value: !Ref StackId
+
+  TofuStateBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Condition: StrictStoragePermissions
+    DependsOn: StackDeletionRole
+    Properties:
+      Bucket: !Ref TofuStateBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyExceptStackRoles
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt TofuStateBucket.Arn
+              - !Sub "${TofuStateBucket.Arn}/*"
+            Condition:
+              StringNotEquals:
+                # The deletion role is excluded so CloudFormation can delete this
+                # bucket policy during stack teardown.
+                aws:PrincipalArn:
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-deploy-${StackId}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-core-${StackId}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-deletion-${StackId}"
+
+  RuntimeBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "keepsmith-runtime-${StackId}-${AWS::AccountId}-${AWS::Region}-an"
+      BucketNamespace: account-regional
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: ManagedBy
+          Value: keepsmith
+        - Key: "keepsmith:stack"
+          Value: !Ref StackId
+
+  # The runtime bucket holds Keepsmith runtime state for the stack.
+  RuntimeBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Condition: StrictStoragePermissions
+    DependsOn: StackDeletionRole
+    Properties:
+      Bucket: !Ref RuntimeBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyExceptStackRoles
+            Effect: Deny
+            Principal: "*"
+            Action:
+              - s3:AbortMultipartUpload
+              - s3:DeleteObject
+              - s3:DeleteObjectVersion
+              - s3:GetObject
+              - s3:GetObjectVersion
+              - s3:ListBucketMultipartUploads
+              - s3:ListMultipartUploadParts
+              - s3:PutObject
+            Resource:
+              - !GetAtt RuntimeBucket.Arn
+              - !Sub "${RuntimeBucket.Arn}/*"
+            Condition:
+              StringNotEquals:
+                aws:PrincipalArn:
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-agent-${StackId}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-openbao-instance-role-${StackId}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-deploy-${StackId}"
+
+  SnapshotsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "keepsmith-snapshots-${StackId}-${AWS::AccountId}-${AWS::Region}-an"
+      BucketNamespace: account-regional
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: ManagedBy
+          Value: keepsmith
+        - Key: "keepsmith:stack"
+          Value: !Ref StackId
+
+  SnapshotsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Bucket: !Ref SnapshotsBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt SnapshotsBucket.Arn
+              - !Sub "${SnapshotsBucket.Arn}/*"
+            Condition:
+              Bool:
+                "aws:SecureTransport": "false"
+          - Sid: DenyKeepsmithAccess
+            Effect: Deny
+            Principal: "*"
+            NotAction: "s3:DeleteBucket"
+            Resource:
+              - !GetAtt SnapshotsBucket.Arn
+              - !Sub "${SnapshotsBucket.Arn}/*"
+            Condition:
+              StringEquals:
+                aws:PrincipalArn:
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-deploy-${StackId}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-core-${StackId}"
+
+  AuditLogsBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Sub "keepsmith-audit-logs-${StackId}-${AWS::AccountId}-${AWS::Region}-an"
+      BucketNamespace: account-regional
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: ManagedBy
+          Value: keepsmith
+        - Key: "keepsmith:stack"
+          Value: !Ref StackId
+
+  AuditLogsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Bucket: !Ref AuditLogsBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt AuditLogsBucket.Arn
+              - !Sub "${AuditLogsBucket.Arn}/*"
+            Condition:
+              Bool:
+                "aws:SecureTransport": "false"
+          - Sid: DenyKeepsmithAccess
+            Effect: Deny
+            Principal: "*"
+            NotAction: "s3:DeleteBucket"
+            Resource:
+              - !GetAtt AuditLogsBucket.Arn
+              - !Sub "${AuditLogsBucket.Arn}/*"
+            Condition:
+              StringEquals:
+                aws:PrincipalArn:
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-deploy-${StackId}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-core-${StackId}"
+
+  # Configuration for the KMS unseal key when deletion policy is set to "Retain". Almost exactly duplicated by the
+  # OpenBaoSealKeyEphemeral configuration below, used when deletion policy is set to "Delete". The ephemeral key is only
+  # used in non-production environments at this time, and should be removed from this template at a later date.
+  OpenBaoSealKey:
+    Type: AWS::KMS::Key
+    Condition: RetainKmsKeyEnabled
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Description: !Sub "OpenBao auto-unseal key for stack ${StackId}"
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: EnableIAMPolicies
+            Effect: Allow
+            Principal:
+              AWS: !Sub "arn:aws:iam::${AWS::AccountId}:root"
+            Action: "kms:*"
+            Resource: "*"
+
+          # Explicitly deny cryptographic usage of the unseal key to anything other than the OpenBao EC2 instance role.
+          # This prevents any other principal from being able to decrypt secret data.
+          - Sid: DenyUseOutsideInstanceRole
+            Effect: Deny
+            Principal: "*"
+            Action:
+              - kms:CreateGrant
+              - kms:Decrypt
+              - kms:Encrypt
+              - kms:GenerateDataKey*
+              - kms:ReEncrypt*
+            Resource: "*"
+            Condition:
+              StringNotLike:
+                aws:PrincipalArn: !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-openbao-instance-role-${StackId}"
+      Tags:
+        - Key: ManagedBy
+          Value: keepsmith
+        - Key: "keepsmith:stack"
+          Value: !Ref StackId
+        - Key: Name
+          Value: openbao-auto-unseal-key
+
+  OpenBaoSealKeyEphemeral:
+    Type: AWS::KMS::Key
+    Condition: DeleteKmsKeyEnabled
+    DependsOn: StackDeletionRole
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Description: !Sub "OpenBao auto-unseal key for stack ${StackId}"
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: EnableIAMPolicies
+            Effect: Allow
+            Principal:
+              AWS: !Sub "arn:aws:iam::${AWS::AccountId}:root"
+            Action: "kms:*"
+            Resource: "*"
+
+          # Explicitly deny cryptographic usage of the unseal key to anything other than the OpenBao EC2 instance role.
+          # This prevents any other principal from being able to decrypt secret data.
+          - Sid: DenyUseOutsideInstanceRole
+            Effect: Deny
+            Principal: "*"
+            Action:
+              - kms:CreateGrant
+              - kms:Decrypt
+              - kms:Encrypt
+              - kms:GenerateDataKey*
+              - kms:ReEncrypt*
+            Resource: "*"
+            Condition:
+              StringNotLike:
+                aws:PrincipalArn: !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-openbao-instance-role-${StackId}"
+      Tags:
+        - Key: ManagedBy
+          Value: keepsmith
+        - Key: "keepsmith:stack"
+          Value: !Ref StackId
+        - Key: Name
+          Value: openbao-auto-unseal-key
+
+  # Network and compute. Unlike the resources above, these are not
+  # DeletionPolicy: Retain: they are removed like any normal CloudFormation
+  # resource when this stack is deleted.
+  #
+  # VPC and subnet resources are not created here; the customer provides an
+  # existing VPC and subnets via the ExistingVpcId and ExistingSubnetIds
+  # parameters.
+
+  # Define ingress and egress rules for OpenBao instances.
+  OpenBaoSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: !Sub "openbao-${StackId}"
+      VpcId: !Ref ExistingVpcId
+      SecurityGroupIngress:
+        - Description: "OpenBao API port"
+          IpProtocol: tcp
+          FromPort: 8200
+          ToPort: 8200
+          CidrIp: !Ref OpenBaoApiClientCidr
+        - Description: "OpenBao API port from the Keepsmith agent"
+          IpProtocol: tcp
+          FromPort: 8200
+          ToPort: 8200
+          SourceSecurityGroupId: !Ref AgentSecurityGroup
+        # node_exporter is only accessible by the Keepsmith agent.
+        - Description: "node_exporter port"
+          IpProtocol: tcp
+          FromPort: 9100
+          ToPort: 9100
+          SourceSecurityGroupId: !Ref AgentSecurityGroup
+        # openbao-nodectl is only accessible by the Keepsmith agent.
+        - Description: "keepsmith-openbao-nodectl port"
+          IpProtocol: tcp
+          FromPort: !Ref OpenBaoNodectlPort
+          ToPort: !Ref OpenBaoNodectlPort
+          SourceSecurityGroupId: !Ref AgentSecurityGroup
+      # Egress is permitted to 0.0.0.0 on port 443. This is mostly to support access to AWS endpoints. This can be
+      # replaced with VPC endpoints in the future, at additional cost, but which will allow further tightening here.
+      SecurityGroupEgress:
+        - Description: "AWS APIs and artifact downloads"
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+        - Description: "DNS over UDP"
+          IpProtocol: udp
+          FromPort: 53
+          ToPort: 53
+          CidrIp: 0.0.0.0/0
+        - Description: "DNS over TCP"
+          IpProtocol: tcp
+          FromPort: 53
+          ToPort: 53
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - { Key: ManagedBy, Value: keepsmith }
+        - { Key: "keepsmith:stack", Value: !Ref StackId }
+
+  # OpenBao nodes can talk to each other on port 8201 (the cluster port).
+  OpenBaoSecurityGroupClusterIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref OpenBaoSecurityGroup
+      Description: "OpenBao cluster listener"
+      IpProtocol: tcp
+      FromPort: 8201
+      ToPort: 8201
+      SourceSecurityGroupId: !Ref OpenBaoSecurityGroup
+
+  OpenBaoSecurityGroupEgressCluster:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: !Ref OpenBaoSecurityGroup
+      Description: "OpenBao cluster listener"
+      IpProtocol: tcp
+      FromPort: 8201
+      ToPort: 8201
+      DestinationSecurityGroupId: !Ref OpenBaoSecurityGroup
+
+  # OpenBao nodes call each other's API on port 8200 when joining the raft cluster.
+  OpenBaoSecurityGroupApiIngressCluster:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref OpenBaoSecurityGroup
+      Description: "OpenBao API port from cluster nodes"
+      IpProtocol: tcp
+      FromPort: 8200
+      ToPort: 8200
+      SourceSecurityGroupId: !Ref OpenBaoSecurityGroup
+
+  OpenBaoSecurityGroupApiEgressCluster:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: !Ref OpenBaoSecurityGroup
+      Description: "OpenBao API port to cluster nodes"
+      IpProtocol: tcp
+      FromPort: 8200
+      ToPort: 8200
+      DestinationSecurityGroupId: !Ref OpenBaoSecurityGroup
+
+  # The OpenBao instance role. This is the only principal that holds access to kms:decrypt on the unseal key.
+  # Intentionally owned and managed by the customer. Keepsmith cannot assume, pass or modify this role.
+  OpenBaoInstanceRole:
+    Type: AWS::IAM::Role
+    DependsOn: StackDeletionRole
+    Properties:
+      RoleName: !Sub "keepsmith-openbao-instance-role-${StackId}"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: "sts:AssumeRole"
+      Policies:
+        - PolicyName: openbao
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # Peer discovery.
+              - Sid: RaftAutoJoin
+                Effect: Allow
+                Action: ["ec2:DescribeInstances"]
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    "aws:RequestedRegion": !Ref AWS::Region
+
+              # Cryptographic use of the unseal key.
+              - Sid: KMSAutoUnseal
+                Effect: Allow
+                Action:
+                  - kms:Encrypt
+                  - kms:Decrypt
+                  - kms:DescribeKey
+                Resource: !If [RetainKmsKeyEnabled, !GetAtt OpenBaoSealKey.Arn, !GetAtt OpenBaoSealKeyEphemeral.Arn]
+
+              # List and upload audit logs. Read and delete is not permitted.
+              - Sid: S3AuditLogsBucket
+                Effect: Allow
+                Action: ["s3:ListBucket"]
+                Resource: !GetAtt AuditLogsBucket.Arn
+                Condition:
+                  StringLike:
+                    "s3:prefix": ["audit-logs/*"]
+              - Sid: S3AuditLogsBucketObjects
+                Effect: Allow
+                Action: ["s3:PutObject"]
+                Resource: !Sub "${AuditLogsBucket.Arn}/*"
+
+              # The cluster initialization lease, taken by keepsmith-bootstrap.
+              - Sid: S3RuntimeBucket
+                Effect: Allow
+                Action: ["s3:ListBucket"]
+                Resource: !GetAtt RuntimeBucket.Arn
+              - Sid: S3RuntimeBucketLeases
+                Effect: Allow
+                Action: ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]
+                Resource: !Sub "${RuntimeBucket.Arn}/leases/*"
+
+              # Allow OpenBao nodes to write the root token to Secrets Manager. Write-only, reading is not permitted.
+              - Sid: ManageRootCredentialsSecret
+                Effect: Allow
+                Action:
+                  - secretsmanager:CreateSecret
+                  - secretsmanager:DescribeSecret
+                  - secretsmanager:PutSecretValue
+                  - secretsmanager:UpdateSecretVersionStage
+                Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:*:secret:${OpenBaoRootCredentialsSecretName}*"
+
+              # Allow OpenBao nodes to read and write their own CA secret, for sharing across the cluster.
+              - Sid: ManageOpenBaoCASecret
+                Effect: Allow
+                Action:
+                  - secretsmanager:CreateSecret
+                  - secretsmanager:DescribeSecret
+                  - secretsmanager:GetSecretValue
+                  - secretsmanager:PutSecretValue
+                  - secretsmanager:RestoreSecret
+                Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:*:secret:keepsmith-openbao-ca-${StackId}*"
+
+              # Required by the AWS authentication plugin.
+              - Sid: AWSAuthSetup
+                Effect: Allow
+                Action: ["iam:GetRole"]
+                Resource: !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-openbao-instance-role-${StackId}"
+      Tags:
+        - { Key: ManagedBy, Value: keepsmith }
+        - { Key: "keepsmith:stack", Value: !Ref StackId }
+
+  OpenBaoInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: !Sub "keepsmith-openbao-instance-profile-${StackId}"
+      Roles: [!Ref OpenBaoInstanceRole]
+
+  OpenBaoLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: !Sub "openbao-${StackId}"
+      LaunchTemplateData:
+        ImageId: !Ref AmiId
+        InstanceType: !Ref InstanceType
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            AssociatePublicIpAddress: false
+            Groups: [!Ref OpenBaoSecurityGroup]
+        IamInstanceProfile:
+          Arn: !GetAtt OpenBaoInstanceProfile.Arn
+        MetadataOptions:
+          HttpTokens: required
+          HttpPutResponseHopLimit: 1
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs:
+              VolumeType: gp3
+              VolumeSize: !Ref OpenBaoRootVolumeSize
+              Encrypted: true
+              DeleteOnTermination: true
+          - DeviceName: /dev/xvdf
+            Ebs:
+              VolumeType: gp3
+              VolumeSize: !Ref OpenBaoLogVolumeSize
+              Encrypted: true
+              DeleteOnTermination: !Ref OpenBaoDeleteDataVolumesOnTermination
+          - DeviceName: /dev/xvdg
+            Ebs:
+              VolumeType: gp3
+              VolumeSize: !Ref OpenBaoDataVolumeSize
+              Encrypted: true
+              DeleteOnTermination: !Ref OpenBaoDeleteDataVolumesOnTermination
+        TagSpecifications:
+          - ResourceType: instance
+            Tags:
+              - { Key: Name, Value: openbao-node }
+              - { Key: "keepsmith:role", Value: stack }
+              - { Key: "keepsmith:openbao-role", Value: node }
+              - { Key: "keepsmith:openbao-autojoin", Value: !Ref StackId }
+              - { Key: ManagedBy, Value: keepsmith }
+              - { Key: "keepsmith:stack", Value: !Ref StackId }
+        UserData:
+          Fn::Base64: !Sub
+            - |
+              #!/usr/bin/env bash
+
+              set -euo pipefail
+
+              install -d -m 0700 /etc/keepsmith
+
+              cat <<'KEEPSMITH_BOOTSTRAP_ENV' > /etc/keepsmith/bootstrap.env
+              export HOME=/root
+              export KMS_SEAL_KEY_ARN="${KmsSealKeyArn}"
+              export OPENBAO_AUDIT_LOGS_BUCKET_NAME="${OpenBaoAuditLogsBucketName}"
+              export OPENBAO_CA_SECRET_NAME="keepsmith-openbao-ca-${StackId}"
+              export OPENBAO_DNS_NAME="${OpenBaoDnsName}"
+              export AGENT_ROLE_ARN="arn:aws:iam::${AWS::AccountId}:role/keepsmith-agent-${StackId}"
+              export OPENBAO_LOG_LEVEL="${OpenBaoLogLevel}"
+              export OPENBAO_RAFT_AUTOPILOT_DEAD_SERVER_LAST_CONTACT_THRESHOLD="${OpenBaoRaftAutopilotDeadServerLastContactThreshold}"
+              export OPENBAO_RAFT_AUTOPILOT_MIN_QUORUM="${OpenBaoRaftAutopilotMinQuorum}"
+              export OPENBAO_RECOVERY_SHARES="${OpenBaoRecoveryShares}"
+              export OPENBAO_RECOVERY_THRESHOLD="${OpenBaoRecoveryThreshold}"
+              export OPENBAO_ROOT_CREDENTIALS_SECRET_NAME="${OpenBaoRootCredentialsSecretName}"
+              export RUNTIME_BUCKET_NAME="${RuntimeBucketName}"
+              export STACK_ID="${StackId}"
+              KEEPSMITH_BOOTSTRAP_ENV
+
+              chmod 0600 /etc/keepsmith/bootstrap.env
+
+              cat <<'KEEPSMITH_NODECTL_ENV' > /etc/keepsmith/nodectl.env
+              KEEPSMITH_AWS_AUDIT_LOGS_BUCKET_NAME=${OpenBaoAuditLogsBucketName}
+              KEEPSMITH_BIND_ADDR=:${OpenBaoNodectlPort}
+              KEEPSMITH_NODECTL_ENV
+
+              chmod 0600 /etc/keepsmith/nodectl.env
+            - KmsSealKeyArn: !If [RetainKmsKeyEnabled, !GetAtt OpenBaoSealKey.Arn, !GetAtt OpenBaoSealKeyEphemeral.Arn]
+              OpenBaoAuditLogsBucketName: !Ref AuditLogsBucket
+              RuntimeBucketName: !Ref RuntimeBucket
+              OpenBaoNodectlPort: !Ref OpenBaoNodectlPort
+      TagSpecifications:
+        - ResourceType: launch-template
+          Tags:
+            - { Key: ManagedBy, Value: keepsmith }
+            - { Key: "keepsmith:stack", Value: !Ref StackId }
+            # Important: see DenyMutateOpenBaoLaunchTemplate.
+            - { Key: "keepsmith:owner", Value: customer }
+
+  OpenBaoAutoScalingGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    Properties:
+      AutoScalingGroupName: !Sub "openbao-asg-${StackId}"
+      # DesiredCapacity is owned by the control plane, it is not set here.
+      MinSize: !Ref OpenBaoAsgMinSize
+      MaxSize: !Ref OpenBaoAsgMaxSize
+      VPCZoneIdentifier: !Ref ExistingSubnetIds
+      LaunchTemplate:
+        LaunchTemplateId: !Ref OpenBaoLaunchTemplate
+        Version: !GetAtt OpenBaoLaunchTemplate.LatestVersionNumber
+      Tags:
+        - { Key: ManagedBy, Value: keepsmith, PropagateAtLaunch: true }
+        - { Key: "keepsmith:stack", Value: !Ref StackId, PropagateAtLaunch: true }
+
+  # PolicyAgentBoundary defines the boundaries of the Keepsmith agent.
+  #
+  # It ensures that the agent instance role cannot exceed the permissions specified below.
+  PolicyAgentBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    DependsOn: StackDeletionRole
+    Properties:
+      ManagedPolicyName: !Sub "keepsmith-stack-${StackId}-agent-boundary"
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          # Peer discovery: GetNodes lists EC2 instances by tag, for example: all instances with `ManagedBy: keepsmith`.
+          - Sid: BoundaryPeerDiscovery
+            Effect: Allow
+            Action:
+              - ec2:DescribeInstances
+              - ec2:DescribeTags
+            Resource: "*"
+
+          # SnapshotsBucket holds encrypted OpenBao snapshots. Read and write access is required by the agent to provide
+          # snapshot and restore functionality. The agent can only access encrypted snapshots. It has no access to
+          # kms:decrypt, so cannot read secrets.
+          - Sid: BoundaryBuckets
+            Effect: Allow
+            Action:
+              - s3:GetObject
+              - s3:ListBucket
+              - s3:PutObject
+            Resource:
+              - !GetAtt SnapshotsBucket.Arn
+              - !Sub "${SnapshotsBucket.Arn}/*"
+
+          # The agent retrieves its own mTLS client key from Secrets Manager. This is used to communicate securely with
+          # the Keepsmith agent API.
+          - Sid: BoundaryMTLSClientKey
+            Effect: Allow
+            Action:
+              - secretsmanager:DescribeSecret
+              - secretsmanager:GetSecretValue
+            Resource:
+              - !Sub "arn:aws:secretsmanager:*:${AWS::AccountId}:secret:keepsmith-mtls-client-key-${StackId}-*"
+
+          # BoundaryRootCredentialsMetadata is marked for deprecation, and will be removed.
+          - Sid: BoundaryRootCredentialsMetadata
+            Effect: Allow
+            Action:
+              - secretsmanager:DescribeSecret
+            Resource:
+              - !Sub "arn:aws:secretsmanager:*:${AWS::AccountId}:secret:${OpenBaoRootCredentialsSecretName}*"
+
+  # The agent node's instance role. Runs the Keepsmith agent, which is Keepsmith-controlled code. The control plane
+  # holds only iam:PassRole on it (see PolicyIAM) to ensure it cannot escalate its privileges.
+  AgentInstanceRole:
+    Type: AWS::IAM::Role
+    DependsOn: StackDeletionRole
+    Properties:
+      RoleName: !Sub "keepsmith-agent-${StackId}"
+      PermissionsBoundary: !Ref PolicyAgentBoundary
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: "sts:AssumeRole"
+      Policies:
+        - PolicyName: agent
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              # Peer discovery: internal/cloudproviders/aws (GetNodes) lists instances by tag.
+              - Sid: PeerDiscovery
+                Effect: Allow
+                Action: ["ec2:DescribeInstances", "ec2:DescribeTags"]
+                Resource: "*"
+
+              # The agent manages snapshot and restore via the OpenBao API. It only ever sees encrypted data, it cannot
+              # decrypt any secrets.
+              - Sid: S3Snapshots
+                Effect: Allow
+                Action: ["s3:GetObject", "s3:PutObject", "s3:ListBucket"]
+                Resource:
+                  - !GetAtt SnapshotsBucket.Arn
+                  - !Sub "${SnapshotsBucket.Arn}/*"
+
+              # The agent node reads its own mTLS client key (created by Tofu, deterministic name) to authenticate to
+              # the control plane API.
+              - Sid: MTLSClientKey
+                Effect: Allow
+                Action: ["secretsmanager:GetSecretValue"]
+                Resource:
+                  - !Sub "arn:aws:secretsmanager:*:${AWS::AccountId}:secret:keepsmith-mtls-client-key-${StackId}-*"
+
+              # Metadata only. The agent node reads the current version ID of the root credentials secret to stamp
+              # snapshot registrations; the token and recovery keys inside are the customer's and are never readable by
+              # this role.
+              - Sid: RootCredentialsMetadata
+                Effect: Allow
+                Action: ["secretsmanager:DescribeSecret"]
+                Resource:
+                  - !Sub "arn:aws:secretsmanager:*:${AWS::AccountId}:secret:${OpenBaoRootCredentialsSecretName}*"
+      Tags:
+        - { Key: ManagedBy, Value: keepsmith }
+        - { Key: "keepsmith:stack", Value: !Ref StackId }
+
+  AgentInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: !Sub "keepsmith-agent-${StackId}"
+      Roles: [!Ref AgentInstanceRole]
+
+  # The agent node only initiates outbound connections and accepts no inbound traffic.
+  AgentSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: "Keepsmith agent"
+      VpcId: !Ref ExistingVpcId
+      SecurityGroupEgress:
+        - Description: "All outbound traffic"
+          IpProtocol: "-1"
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - { Key: ManagedBy, Value: keepsmith }
+        - { Key: "keepsmith:stack", Value: !Ref StackId }
+
+Outputs:
+  DeployRoleARN:
+    Description: "ARN of the deploy IAM role (assumed by the Keepsmith worker)"
+    Value: !GetAtt StackDeployRole.Arn
+  CoreRoleARN:
+    Description: "ARN of the core IAM role (assumed by the Keepsmith web process)"
+    Value: !GetAtt StackCoreRole.Arn
+  TofuStateBucketName:
+    Description: "Name of the Tofu state S3 bucket"
+    Value: !Ref TofuStateBucket
+  TofuStateBucketArn:
+    Description: "ARN of the Tofu state S3 bucket"
+    Value: !GetAtt TofuStateBucket.Arn
+  RuntimeBucketName:
+    Description: "Name of the runtime S3 bucket"
+    Value: !Ref RuntimeBucket
+  RuntimeBucketArn:
+    Description: "ARN of the runtime S3 bucket"
+    Value: !GetAtt RuntimeBucket.Arn
+  SnapshotsBucketName:
+    Description: "Name of the OpenBao snapshots S3 bucket"
+    Value: !Ref SnapshotsBucket
+  SnapshotsBucketArn:
+    Description: "ARN of the OpenBao snapshots S3 bucket"
+    Value: !GetAtt SnapshotsBucket.Arn
+  AuditLogsBucketName:
+    Description: "Name of the OpenBao audit logs S3 bucket"
+    Value: !Ref AuditLogsBucket
+  AuditLogsBucketArn:
+    Description: "ARN of the OpenBao audit logs S3 bucket"
+    Value: !GetAtt AuditLogsBucket.Arn
+  OpenBaoSealKeyArn:
+    Description: "ARN of the KMS auto-unseal key"
+    Value: !If [RetainKmsKeyEnabled, !GetAtt OpenBaoSealKey.Arn, !GetAtt OpenBaoSealKeyEphemeral.Arn]
+  VpcId:
+    Description: "ID of the existing VPC containing the OpenBao cluster"
+    Value: !Ref ExistingVpcId
+  PrivateSubnetIds:
+    Description: "Comma-separated IDs of the private subnets containing the OpenBao nodes"
+    Value: !Join [",", !Ref ExistingSubnetIds]
+  OpenBaoSecurityGroupId:
+    Description: "ID of the OpenBao nodes' security group"
+    Value: !Ref OpenBaoSecurityGroup
+  OpenBaoInstanceRoleArn:
+    Description: "ARN of the OpenBao EC2 instance role"
+    Value: !GetAtt OpenBaoInstanceRole.Arn
+  OpenBaoAutoScalingGroupName:
+    Description: "Name of the OpenBao Auto Scaling Group"
+    Value: !Ref OpenBaoAutoScalingGroup
+  AgentSecurityGroupId:
+    Description: "ID of the agent node's security group"
+    Value: !Ref AgentSecurityGroup
+  AgentInstanceRoleArn:
+    Description: "ARN of the agent node's EC2 instance role"
+    Value: !GetAtt AgentInstanceRole.Arn
+  AgentInstanceProfileArn:
+    Description: "ARN of the agent node's EC2 instance profile"
+    Value: !GetAtt AgentInstanceProfile.Arn

@@ -1,3 +1,4 @@
 [tools]
 opentofu = "1.11.4"
 cfn-lint = "latest"
+shellcheck = "latest"

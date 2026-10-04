@@ -1,0 +1,39 @@
+name: Publish
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  publish-development:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
+        with:
+          fetch-depth: 0
+
+      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca # v4.3.0
+
+      - name: cfn-lint
+        run: |
+          cfn-lint -I cloud-formation-templates/*.yml
+
+      - name: shellcheck
+        run: shellcheck scripts/*.sh
+
+      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          aws-access-key-id: ${{ secrets.CF_TEMPLATE_PUBLISHER_AWS_ACCESS_KEY_ID_DEVELOPMENT }}
+          aws-secret-access-key: ${{ secrets.CF_TEMPLATE_PUBLISHER_AWS_SECRET_ACCESS_KEY_DEVELOPMENT }}
+          aws-region: eu-central-1
+
+      - name: Publish changed templates
+        env:
+          BUCKET: keepsmith-cf-templates-development
+          TYPE: openbao
+          MODULE: aws-ec2
+          BEFORE_SHA: ${{ github.event.before }}
+        run: scripts/publish-templates.sh
