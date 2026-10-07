@@ -38,7 +38,7 @@ jobs:
         working-directory: ${{ matrix.module }}
 
       - name: shellcheck
-        run: shellcheck scripts/*.sh
+        run: shellcheck scripts/*.sh mise/tasks/*.sh
 
       - name: cfn-lint
         run: |

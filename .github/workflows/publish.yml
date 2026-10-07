@@ -1,14 +1,20 @@
 name: Publish
 
 on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Publish all templates regardless of change detection"
+        type: boolean
+        default: false
   push:
-    branches: [main]
+    branches: [main, staging, development]
 
 permissions:
   contents: read
 
 jobs:
-  publish-development:
+  publish:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
@@ -17,23 +23,41 @@ jobs:
 
       - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca # v4.3.0
 
-      - name: cfn-lint
+      - name: Resolve environment
+        id: env
         run: |
-          cfn-lint -I cloud-formation-templates/*.yml
+          case "${{ github.ref_name }}" in
+            main)
+              echo "env=PRODUCTION" >> "$GITHUB_OUTPUT"
+              echo "bucket=keepsmith-cf-templates" >> "$GITHUB_OUTPUT"
+              ;;
+            staging)
+              echo "env=STAGING" >> "$GITHUB_OUTPUT"
+              echo "bucket=keepsmith-cf-templates-staging" >> "$GITHUB_OUTPUT"
+              ;;
+            development)
+              echo "env=DEVELOPMENT" >> "$GITHUB_OUTPUT"
+              echo "bucket=keepsmith-cf-templates-development" >> "$GITHUB_OUTPUT"
+              ;;
+          esac
+
+      - name: cfn-lint
+        run: cfn-lint -I cloud-formation-templates/*.yml
 
       - name: shellcheck
-        run: shellcheck scripts/*.sh
+        run: shellcheck scripts/*.sh mise/tasks/*.sh
 
       - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
-          aws-access-key-id: ${{ secrets.CF_TEMPLATE_PUBLISHER_AWS_ACCESS_KEY_ID_DEVELOPMENT }}
-          aws-secret-access-key: ${{ secrets.CF_TEMPLATE_PUBLISHER_AWS_SECRET_ACCESS_KEY_DEVELOPMENT }}
+          aws-access-key-id: ${{ secrets[format('CF_TEMPLATE_PUBLISHER_AWS_ACCESS_KEY_ID_{0}', steps.env.outputs.env)] }}
+          aws-secret-access-key: ${{ secrets[format('CF_TEMPLATE_PUBLISHER_AWS_SECRET_ACCESS_KEY_{0}', steps.env.outputs.env)] }}
           aws-region: eu-central-1
 
       - name: Publish changed templates
         env:
-          BUCKET: keepsmith-cf-templates-development
+          BUCKET: ${{ steps.env.outputs.bucket }}
           TYPE: openbao
           MODULE: aws-ec2
           BEFORE_SHA: ${{ github.event.before }}
+          FORCE: ${{ github.event.inputs.force == 'true' && '1' || '' }}
         run: scripts/publish-templates.sh

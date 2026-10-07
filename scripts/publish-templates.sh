@@ -13,8 +13,10 @@ set -euo pipefail
 #
 # Optional:
 #   BEFORE_SHA       SHA of the previous commit
+#   FORCE            Set to 1 to publish all templates, skipping change detection
 
 BEFORE_SHA="${BEFORE_SHA:-}"
+FORCE="${FORCE:-}"
 
 # Resolve the commit range to diff against.
 PARENT_SHA=""
@@ -47,6 +49,10 @@ else
   echo "Previous: (none -- first publish for this channel or force push)"
 fi
 
+if [ "$FORCE" = "1" ]; then
+  echo "Force publish requested, skipping change detection."
+fi
+
 TEMPLATES=(
   cloud-formation-templates/vpc-new.yml
   cloud-formation-templates/vpc-existing.yml
@@ -57,7 +63,7 @@ published=false
 for file in "${TEMPLATES[@]}"; do
   filename="$(basename "$file")"
 
-  if [ -n "$PARENT_SHA" ]; then
+  if [ "$FORCE" != "1" ] && [ -n "$PARENT_SHA" ]; then
     if ! git diff --name-only "$PARENT_SHA" HEAD -- "$file" | grep -q .; then
       echo "  → $filename: no change, skipping"
       continue
