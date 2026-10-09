@@ -1,7 +1,6 @@
-# The OpenBao VPC, instance role, launch template, and Auto Scaling Group are
-# owned by cloud-formation-template.yml and deployed by the customer, not by
-# this Tofu configuration. Tofu only attaches a load balancer to the Auto
-# Scaling Group created there.
+# The OpenBao VPC, instance role, launch template, and Auto Scaling Group are owned by Cloud Formation and deployed by
+# the customer, not by this Tofu configuration. Tofu only attaches a load balancer to the Auto Scaling Group created
+# there.
 data "aws_cloudformation_stack" "openbao" {
   name = "keepsmith-stack-${var.stack_id}"
 }
