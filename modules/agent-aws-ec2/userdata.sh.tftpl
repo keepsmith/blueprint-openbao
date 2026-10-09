@@ -14,6 +14,13 @@ region="$(metadata placement/region)"
 
 mkdir -p /etc/keepsmith
 
+%{ for path, cert_pem in stack_ca_certificates ~}
+install -D -m 0644 /dev/null '${path}'
+cat > '${path}' <<'KEEPSMITH_CA_CERT_EOF'
+${cert_pem}
+KEEPSMITH_CA_CERT_EOF
+%{ endfor ~}
+
 cat > /etc/keepsmith/agent.env <<KEEPSMITH_ENV_EOF
 KEEPSMITH_STACK_ID='${stack_id}'
 KEEPSMITH_API_ENDPOINT='${agent_api_endpoint}'

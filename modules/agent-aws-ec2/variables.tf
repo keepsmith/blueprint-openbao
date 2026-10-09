@@ -64,6 +64,12 @@ variable "stack_env" {
   default     = {}
 }
 
+variable "stack_ca_certificates" {
+  type        = map(string)
+  description = "CA certificates to install on the agent node, mapping absolute destination paths to PEM contents"
+  default     = {}
+}
+
 variable "tags" {
   type        = map(string)
   description = "Additional tags to apply to created resources"

@@ -17,6 +17,7 @@ locals {
     development_install_tailscale  = var.development_install_tailscale
     development_tailscale_auth_key = var.development_tailscale_auth_key
     stack_env                      = var.stack_env
+    stack_ca_certificates          = var.stack_ca_certificates
   })
 }
 
