@@ -25,8 +25,8 @@ module "agent" {
   instance_profile_arn = data.aws_cloudformation_stack.openbao.outputs["AgentInstanceProfileArn"]
 
   stack_ca_certificates = {
-    "/etc/keepsmith/nodectl/server-ca.crt"       = tls_self_signed_cert.nodectl_server_ca.cert_pem
-    "/etc/keepsmith/node-exporter/server-ca.crt" = tls_self_signed_cert.node_exporter_server_ca.cert_pem
+    "/etc/keepsmith/openbao-nodectl/server-ca.crt" = tls_self_signed_cert.openbao_nodectl_server_ca.cert_pem
+    "/etc/keepsmith/node-exporter/server-ca.crt"   = tls_self_signed_cert.node_exporter_server_ca.cert_pem
   }
 
   // The OpenBao CA cert does not exist until keepsmith-bootstrap runs, so cannot
@@ -35,8 +35,8 @@ module "agent" {
     KEEPSMITH_OPENBAO_CLUSTER_URL                       = "https://${local.openbao_internal_fqdn}:8200"
     KEEPSMITH_OPENBAO_CACERT                            = "/etc/keepsmith/openbao-ca.crt"
     KEEPSMITH_OPENBAO_NODECTL_PORT                      = data.aws_cloudformation_stack.openbao.parameters["OpenBaoNodectlPort"]
-    KEEPSMITH_OPENBAO_NODECTL_SERVER_CA_CERT_PATH       = "/etc/keepsmith/nodectl/server-ca.crt"
-    KEEPSMITH_OPENBAO_NODECTL_SERVER_NAME               = local.nodectl_server_name
+    KEEPSMITH_OPENBAO_NODECTL_SERVER_CA_CERT_PATH       = "/etc/keepsmith/openbao-nodectl/server-ca.crt"
+    KEEPSMITH_OPENBAO_NODECTL_SERVER_NAME               = local.openbao_nodectl_server_name
     KEEPSMITH_OPENBAO_NODE_EXPORTER_SERVER_CA_CERT_PATH = "/etc/keepsmith/node-exporter/server-ca.crt"
     KEEPSMITH_OPENBAO_NODE_EXPORTER_SERVER_NAME         = local.node_exporter_server_name
     KEEPSMITH_AWS_SNAPSHOTS_BUCKET_NAME                 = data.aws_cloudformation_stack.openbao.outputs["SnapshotsBucketName"]

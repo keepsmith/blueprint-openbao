@@ -51,7 +51,7 @@ resource "tls_locally_signed_cert" "node_exporter_server" {
   ]
 }
 
-resource "aws_ssm_parameter" "node_exporter_server_tls" {
+resource "aws_ssm_parameter" "node_exporter_server_identity" {
   name        = "/keepsmith/stacks/${var.stack_id}/node-exporter/server-identity"
   description = "TLS server certificate, private key, and signing CA for Prometheus node_exporter"
   type        = "SecureString"
