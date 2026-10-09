@@ -53,20 +53,22 @@ resource "tls_locally_signed_cert" "nodectl_server" {
 
 resource "aws_ssm_parameter" "nodectl_server_tls" {
   name        = "/keepsmith/stacks/${var.stack_id}/nodectl/server-identity"
-  description = "TLS server certificate and private key for Keepsmith nodectl"
+  description = "TLS server certificate, private key, and signing CA for Keepsmith nodectl"
   type        = "SecureString"
   tier        = "Standard"
   key_id      = "alias/aws/ssm"
   value = jsonencode({
-    cert_pem = tls_locally_signed_cert.nodectl_server.cert_pem
-    key_pem  = tls_private_key.nodectl_server.private_key_pem
+    cert_pem    = tls_locally_signed_cert.nodectl_server.cert_pem
+    key_pem     = tls_private_key.nodectl_server.private_key_pem
+    ca_cert_pem = tls_self_signed_cert.nodectl_server_ca.cert_pem
   })
 
   lifecycle {
     precondition {
       condition = length(jsonencode({
-        cert_pem = tls_locally_signed_cert.nodectl_server.cert_pem
-        key_pem  = tls_private_key.nodectl_server.private_key_pem
+        cert_pem    = tls_locally_signed_cert.nodectl_server.cert_pem
+        key_pem     = tls_private_key.nodectl_server.private_key_pem
+        ca_cert_pem = tls_self_signed_cert.nodectl_server_ca.cert_pem
       })) <= 4096
       error_message = "The nodectl TLS identity exceeds the 4 KB SSM Standard parameter limit."
     }

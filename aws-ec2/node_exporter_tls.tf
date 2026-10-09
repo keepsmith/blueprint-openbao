@@ -53,20 +53,22 @@ resource "tls_locally_signed_cert" "node_exporter_server" {
 
 resource "aws_ssm_parameter" "node_exporter_server_tls" {
   name        = "/keepsmith/stacks/${var.stack_id}/node-exporter/server-identity"
-  description = "TLS server certificate and private key for Prometheus node_exporter"
+  description = "TLS server certificate, private key, and signing CA for Prometheus node_exporter"
   type        = "SecureString"
   tier        = "Standard"
   key_id      = "alias/aws/ssm"
   value = jsonencode({
-    cert_pem = tls_locally_signed_cert.node_exporter_server.cert_pem
-    key_pem  = tls_private_key.node_exporter_server.private_key_pem
+    cert_pem    = tls_locally_signed_cert.node_exporter_server.cert_pem
+    key_pem     = tls_private_key.node_exporter_server.private_key_pem
+    ca_cert_pem = tls_self_signed_cert.node_exporter_server_ca.cert_pem
   })
 
   lifecycle {
     precondition {
       condition = length(jsonencode({
-        cert_pem = tls_locally_signed_cert.node_exporter_server.cert_pem
-        key_pem  = tls_private_key.node_exporter_server.private_key_pem
+        cert_pem    = tls_locally_signed_cert.node_exporter_server.cert_pem
+        key_pem     = tls_private_key.node_exporter_server.private_key_pem
+        ca_cert_pem = tls_self_signed_cert.node_exporter_server_ca.cert_pem
       })) <= 4096
       error_message = "The node_exporter TLS identity exceeds the 4 KB SSM Standard parameter limit."
     }
