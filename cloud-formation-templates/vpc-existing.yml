@@ -1420,7 +1420,7 @@ Resources:
 
               set -euo pipefail
 
-              install -d -m 0700 /etc/keepsmith
+              install -d -m 0755 /etc/keepsmith
 
               cat <<'KEEPSMITH_BOOTSTRAP_ENV' > /etc/keepsmith/bootstrap.env
               export HOME=/root
@@ -1447,6 +1447,20 @@ Resources:
               KEEPSMITH_NODECTL_ENV
 
               chmod 0600 /etc/keepsmith/nodectl.env
+
+              cat <<'KEEPSMITH_NODECTL_TLS_ENV' > /etc/keepsmith/nodectl-tls.env
+              AWS_REGION=${AWS::Region}
+              KEEPSMITH_SERVER_IDENTITY_PARAMETER_NAME=/keepsmith/stacks/${StackId}/nodectl/server-identity
+              KEEPSMITH_CLIENT_CA_PARAMETER_NAME=/keepsmith/stacks/${StackId}/agent/client-ca
+              KEEPSMITH_NODECTL_TLS_ENV
+              chmod 0600 /etc/keepsmith/nodectl-tls.env
+
+              cat <<'KEEPSMITH_NODE_EXPORTER_TLS_ENV' > /etc/keepsmith/node-exporter-tls.env
+              AWS_REGION=${AWS::Region}
+              KEEPSMITH_SERVER_IDENTITY_PARAMETER_NAME=/keepsmith/stacks/${StackId}/node-exporter/server-identity
+              KEEPSMITH_CLIENT_CA_PARAMETER_NAME=/keepsmith/stacks/${StackId}/agent/client-ca
+              KEEPSMITH_NODE_EXPORTER_TLS_ENV
+              chmod 0600 /etc/keepsmith/node-exporter-tls.env
             - KmsSealKeyArn: !If [RetainKmsKeyEnabled, !GetAtt OpenBaoSealKey.Arn, !GetAtt OpenBaoSealKeyEphemeral.Arn]
               OpenBaoAuditLogsBucketName: !Ref AuditLogsBucket
               RuntimeBucketName: !Ref RuntimeBucket
