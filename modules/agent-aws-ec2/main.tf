@@ -11,7 +11,7 @@ locals {
     signing_public_key_b64         = var.signing_public_key_b64
     agent_api_endpoint             = var.agent_api_endpoint
     api_ca_cert_pem                = var.api_ca_cert_pem
-    api_mtls_client_cert_pem       = tls_locally_signed_cert.mtls_client.cert_pem
+    mtls_client_cert_pem           = tls_locally_signed_cert.mtls_client.cert_pem
     stack_id                       = var.stack_id
     mtls_client_key_secret_arn     = aws_secretsmanager_secret.mtls_client_key.arn
     development_install_tailscale  = var.development_install_tailscale
