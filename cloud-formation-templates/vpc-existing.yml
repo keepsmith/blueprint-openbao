@@ -799,6 +799,15 @@ Resources:
               - !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/keepsmith/stacks/${StackId}/agent/client-ca"
               - !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/keepsmith/stacks/${StackId}/openbao-nodectl/server-identity"
               - !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/keepsmith/stacks/${StackId}/node-exporter/server-identity"
+          # The AWS provider reads parameter metadata through DescribeParameters, which does not support resource-level
+          # permissions. Limit the otherwise wildcard permission to this stack's region.
+          - Sid: ParameterStoreDescribeParameters
+            Effect: Allow
+            Action: ssm:DescribeParameters
+            Resource: "*"
+            Condition:
+              StringEquals:
+                "aws:RequestedRegion": !Ref AWS::Region
           # The AWS-managed aws/ssm key cannot be ARN-scoped here because its key ID is account-specific. Restrict its
           # use to Parameter Store and the exact parameter encryption contexts instead.
           - Sid: KMSParameterStoreServerIdentities
