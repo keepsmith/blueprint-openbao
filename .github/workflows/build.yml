@@ -42,4 +42,4 @@ jobs:
 
       - name: cfn-lint
         run: |
-          cfn-lint -I cloud-formation-templates/*.yml
+          cfn-lint -I aws-ec2/cloud-formation-templates/*.yml

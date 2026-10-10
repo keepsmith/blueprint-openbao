@@ -54,8 +54,8 @@ if [ "$FORCE" = "1" ]; then
 fi
 
 TEMPLATES=(
-  cloud-formation-templates/vpc-new.yml
-  cloud-formation-templates/vpc-existing.yml
+  aws-ec2/cloud-formation-templates/vpc-new.yml
+  aws-ec2/cloud-formation-templates/vpc-existing.yml
 )
 
 published=false

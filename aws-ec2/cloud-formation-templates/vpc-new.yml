@@ -228,16 +228,6 @@ Resources:
                 Resource:
                   - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-core-${StackId}"
 
-              # Discover customer VPC/subnet topology for network onboarding.
-              - Sid: EC2Describe
-                Effect: Allow
-                Action:
-                  - ec2:DescribeVpcs
-                  - ec2:DescribeSubnets
-                  - ec2:DescribeRouteTables
-                  - ec2:DescribeNatGateways
-                Resource: "*"
-
               # Update the permissions CF stack.
               - Sid: CloudFormation
                 Effect: Allow

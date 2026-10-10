@@ -42,7 +42,7 @@ jobs:
           esac
 
       - name: cfn-lint
-        run: cfn-lint -I cloud-formation-templates/*.yml
+        run: cfn-lint -I aws-ec2/cloud-formation-templates/*.yml
 
       - name: shellcheck
         run: shellcheck scripts/*.sh mise/tasks/*.sh
