@@ -1,5 +1,5 @@
 locals {
-  openbao_nodectl_server_name = "openbao-nodectl.${var.stack_id}.${var.openbao_internal_zone}"
+  openbao_nodectl_server_name = "keepsmith-openbao-nodectl-server-${var.stack_id}"
 }
 
 resource "tls_private_key" "openbao_nodectl_server_ca" {

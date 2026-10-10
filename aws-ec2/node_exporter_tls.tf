@@ -1,5 +1,5 @@
 locals {
-  node_exporter_server_name = "node-exporter.${var.stack_id}.${var.openbao_internal_zone}"
+  node_exporter_server_name = "keepsmith-node-exporter-server-${var.stack_id}"
 }
 
 resource "tls_private_key" "node_exporter_server_ca" {
