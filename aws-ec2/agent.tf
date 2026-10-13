@@ -33,7 +33,7 @@ module "agent" {
   // be reliably accessed with a Tofu data source.
   stack_env = {
     KEEPSMITH_OPENBAO_CLUSTER_URL                       = "https://${local.openbao_internal_fqdn}:8200"
-    KEEPSMITH_OPENBAO_CACERT                            = "/etc/keepsmith/openbao-ca.crt"
+    KEEPSMITH_OPENBAO_CA_CERT_PARAMETER_NAME            = data.aws_cloudformation_stack.openbao.outputs["OpenBaoCACertParameterName"]
     KEEPSMITH_OPENBAO_NODECTL_PORT                      = data.aws_cloudformation_stack.openbao.parameters["OpenBaoNodectlPort"]
     KEEPSMITH_OPENBAO_NODECTL_SERVER_CA_CERT_PATH       = "/etc/keepsmith/openbao-nodectl/server-ca.crt"
     KEEPSMITH_OPENBAO_NODECTL_SERVER_NAME               = local.openbao_nodectl_server_name
