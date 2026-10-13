@@ -4,7 +4,6 @@ module "agent" {
   // The agent requires a network connection and internal DNS.
   depends_on = [
     aws_route.private_default,
-    aws_route53_record.internal_soa,
     aws_route53_record.openbao,
   ]
 

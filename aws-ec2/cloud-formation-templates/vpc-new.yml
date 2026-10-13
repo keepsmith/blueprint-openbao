@@ -34,6 +34,7 @@ Metadata:
           - OpenBaoDataVolumeSize
           - OpenBaoDeleteDataVolumesOnTermination
           - OpenBaoRootCredentialsSecretName
+          - OpenBaoDnsZone
           - OpenBaoDnsName
           - OpenBaoLogLevel
           - OpenBaoRaftAutopilotMinQuorum
@@ -128,8 +129,16 @@ Parameters:
     Type: String
     Description: "Name of the Secrets Manager secret in which to store the root and recovery tokens. The secret can only be read by the customer. Keepsmith only writes to it. Do not edit."
 
+  OpenBaoDnsZone:
+    Type: String
+    Default: keepsmith.internal
+    MaxLength: 253
+    Description: "Private DNS zone for the OpenBao cluster."
+
   OpenBaoDnsName:
     Type: String
+    MaxLength: 253
+    AllowedPattern: "^[a-z0-9][a-z0-9.-]*[a-z0-9]$"
     Description: "Internal DNS name of the OpenBao cluster, e.g. vault.keepsmith.internal. Do not edit."
 
   OpenBaoLogLevel:
@@ -358,6 +367,19 @@ Resources:
                   StringEquals:
                     aws:ResourceTag/ManagedBy: keepsmith
                     aws:ResourceTag/keepsmith:stack: !Ref StackId
+
+              - Sid: DeleteHostedZone
+                Effect: Allow
+                Action:
+                  - route53:DeleteHostedZone
+                  - route53:GetHostedZone
+                  - route53:ListResourceRecordSets
+                Resource: "arn:aws:route53:::hostedzone/*"
+
+              - Sid: Route53Changes
+                Effect: Allow
+                Action: ["route53:GetChange"]
+                Resource: "arn:aws:route53:::change/*"
 
               - Sid: DeleteLaunchTemplate
                 Effect: Allow
@@ -693,8 +715,18 @@ Resources:
               - !Sub "arn:aws:s3:::keepsmith-snapshots-${StackId}-*"
               - !Sub "arn:aws:s3:::keepsmith-audit-logs-${StackId}-*"
 
-  # PolicyRoute53 is attached to the deploy role, owned by the control plane.
-  # It is used to deploy and manage DNS resources.
+  OpenBaoHostedZone:
+    Type: AWS::Route53::HostedZone
+    DependsOn: StackDeletionRole
+    Properties:
+      Name: !Ref OpenBaoDnsZone
+      VPCs:
+        - VPCId: !Ref Vpc
+          VPCRegion: !Ref AWS::Region
+      HostedZoneTags:
+        - { Key: ManagedBy, Value: keepsmith }
+        - { Key: "keepsmith:stack", Value: !Ref StackId }
+
   PolicyRoute53:
     Type: AWS::IAM::ManagedPolicy
     DependsOn: StackDeletionRole
@@ -703,39 +735,25 @@ Resources:
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
-          # Route53 global - no resource-level support for these actions.
-          - Sid: Route53Global
-            Effect: Allow
-            Action:
-              - route53:CreateHostedZone
-              - route53:ListHostedZones
-            Resource: "*"
-
-          # Route53 change propagation - scoped to change ARNs.
           - Sid: Route53Changes
             Effect: Allow
-            Action:
-              - route53:GetChange
+            Action: ["route53:GetChange"]
             Resource: "arn:aws:route53:::change/*"
-
-          # Route53 zone operations - ARN-scoped only.
-          #
-          # Route53 is a global service and does not pass resource tags to the IAM
-          # authorization context, so aws:ResourceTag conditions are not evaluated.
-          # Scoped to hosted zone ARNs as the best available constraint.
-          - Sid: Route53ZoneOperations
+          - Sid: Route53ZoneRead
             Effect: Allow
             Action:
-              - route53:AssociateVPCWithHostedZone
-              - route53:ChangeResourceRecordSets
-              - route53:ChangeTagsForResource
-              - route53:DeleteHostedZone
-              - route53:DisassociateVPCFromHostedZone
               - route53:GetHostedZone
               - route53:ListResourceRecordSets
-              - route53:ListTagsForResource
-              - route53:UpdateHostedZoneComment
-            Resource: "arn:aws:route53:::hostedzone/*"
+            Resource: !Sub "arn:aws:route53:::hostedzone/${OpenBaoHostedZone}"
+          - Sid: Route53OpenBaoRecord
+            Effect: Allow
+            Action: ["route53:ChangeResourceRecordSets"]
+            Resource: !Sub "arn:aws:route53:::hostedzone/${OpenBaoHostedZone}"
+            Condition:
+              ForAllValues:StringEquals:
+                route53:ChangeResourceRecordSetsNormalizedRecordNames: [!Ref OpenBaoDnsName]
+                route53:ChangeResourceRecordSetsRecordTypes: ["A"]
+                route53:ChangeResourceRecordSetsActions: ["CREATE", "UPSERT", "DELETE"]
 
   # PolicySecretsManager is attached to the deploy role, owned by the control plane.
   # It is used to deploy and manage specific secrets.
@@ -1790,6 +1808,12 @@ Outputs:
   OpenBaoSecurityGroupId:
     Description: "ID of the OpenBao nodes' security group"
     Value: !Ref OpenBaoSecurityGroup
+  OpenBaoHostedZoneId:
+    Description: "ID of the private DNS zone containing the OpenBao cluster record"
+    Value: !Ref OpenBaoHostedZone
+  OpenBaoDnsName:
+    Description: "Internal DNS name of the OpenBao cluster"
+    Value: !Ref OpenBaoDnsName
   OpenBaoCACertParameterName:
     Description: "SSM String parameter containing the public OpenBao CA certificate"
     Value: !Sub "/keepsmith/stacks/${StackId}/openbao/ca-cert"
