@@ -1059,6 +1059,8 @@ Resources:
     Properties:
       BucketName: !Sub "keepsmith-snapshots-${StackId}-${AWS::AccountId}-${AWS::Region}-an"
       BucketNamespace: account-regional
+      VersioningConfiguration:
+        Status: Enabled
       BucketEncryption:
         ServerSideEncryptionConfiguration:
           - ServerSideEncryptionByDefault:
@@ -1083,6 +1085,16 @@ Resources:
       PolicyDocument:
         Version: "2012-10-17"
         Statement:
+          - Sid: DenyUnconditionalSnapshotWrites
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:PutObject"
+            Resource: !Sub "${SnapshotsBucket.Arn}/snapshots/*"
+            Condition:
+              "Null":
+                "s3:if-none-match": "true"
+              Bool:
+                "s3:ObjectCreationOperation": "true"
           - Sid: DenyInsecureTransport
             Effect: Deny
             Principal: "*"
