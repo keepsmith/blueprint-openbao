@@ -254,6 +254,7 @@ Resources:
                 Effect: Allow
                 Action:
                   - cloudformation:CreateChangeSet
+                  - cloudformation:DescribeChangeSet
                   - cloudformation:DescribeStacks
                 Resource:
                   - !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/keepsmith-stack-${StackId}/*"
