@@ -249,6 +249,17 @@ Resources:
                 Resource:
                   - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-core-${StackId}"
 
+              - Sid: ResolveAvailabilityZones
+                Effect: Allow
+                Action:
+                  - ec2:DescribeAvailabilityZones
+                  - ec2:DescribeAccountAttributes
+                  - ec2:DescribeSubnets
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    aws:RequestedRegion: !Ref AWS::Region
+
               # Update the permissions CF stack.
               - Sid: CloudFormation
                 Effect: Allow
