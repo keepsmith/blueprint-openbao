@@ -270,6 +270,13 @@ Resources:
                 Resource:
                   - !Sub "arn:aws:cloudformation:*:${AWS::AccountId}:stack/keepsmith-stack-${StackId}/*"
 
+              - Sid: CancelUpgradeChangeSet
+                Effect: Allow
+                Action:
+                  - cloudformation:DeleteChangeSet
+                Resource:
+                  - !Sub "arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/keepsmith-stack-${StackId}/*"
+
       Tags:
         - Key: "ManagedBy"
           Value: "keepsmith"
