@@ -1,12 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
 
-# The agent node's instance role, profile, permissions boundary and security
-# group are defined in the customer's CloudFormation stack, not here: it runs
-# Keepsmith-controlled code, so keeping the control plane unable to create or
-# modify them is what lets the customer bound what Keepsmith can do. This module
-# only passes the profile (var.instance_profile_arn) and security group
-# (var.security_group_id) to the launch template below.
-
 locals {
   user_data = templatefile("${path.module}/userdata.sh.tftpl", {
     agent_url                      = var.agent_url
@@ -69,16 +62,11 @@ resource "aws_autoscaling_group" "agent" {
     version = aws_launch_template.agent.latest_version
   }
 
-  # aws_autoscaling_group has no `tags` argument, so provider default_tags
-  # never applies to it (unlike every other resource in this module) -
-  # without these, the ASG is created with no tags at all, and the customer
-  # CF template's IAM policy requires aws:RequestTag/ManagedBy and
-  # aws:RequestTag/keepsmith:stack on autoscaling:CreateAutoScalingGroup.
-  # propagate_at_launch is false: instance tagging is already handled by the
-  # launch template's own tag_specifications.
+  # default_tags does not apply here because aws_autoscaling_group has no tags argument.
   tag {
-    key                 = "ManagedBy"
-    value               = "keepsmith"
+    key   = "ManagedBy"
+    value = "keepsmith"
+    # instace tagging is handled by launch template tag_specifications.
     propagate_at_launch = false
   }
 
