@@ -56,4 +56,10 @@ gpg --homedir "$gpg_home" --verify "$work_dir/keepsmith-agent.sig" "$work_dir/ke
 
 install -m 0755 "$work_dir/keepsmith-agent" /usr/local/bin/keepsmith-agent
 
+curl --retry 5 --retry-delay 5 --retry-all-errors --fail --silent --show-error --location \
+  --output "$work_dir/THIRD_PARTY_NOTICES.txt" \
+  "${agent_notices_url}"
+install -D -m 0644 "$work_dir/THIRD_PARTY_NOTICES.txt" \
+  /usr/share/doc/keepsmith/agent/THIRD_PARTY_NOTICES.txt
+
 systemctl enable --now keepsmith-agent.service

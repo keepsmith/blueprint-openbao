@@ -45,6 +45,11 @@ variable "agent_url" {
   description = "URL from which to download the agent binary"
 }
 
+variable "agent_notices_url" {
+  type        = string
+  description = "URL from which to download the agent notices"
+}
+
 variable "signing_public_key_b64" {
   type        = string
   description = "Base64-encoded armored GPG public key used to verify the agent binary"

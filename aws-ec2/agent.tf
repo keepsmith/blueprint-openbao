@@ -16,6 +16,7 @@ module "agent" {
   instance_type     = var.agent_instance_type
 
   agent_url              = var.agent_url
+  agent_notices_url      = var.agent_notices_url
   signing_public_key_b64 = var.signing_public_key_b64
   agent_api_endpoint     = var.agent_api_endpoint
   api_ca_cert_pem        = var.api_ca_cert_pem

@@ -63,6 +63,12 @@ variable "agent_url" {
   default     = "https://keepsmith-downloads-development.s3.amazonaws.com/releases/agent/keepsmith-agent-linux-amd64-latest"
 }
 
+variable "agent_notices_url" {
+  type        = string
+  description = "URL from which to download the agent notices"
+  default     = "https://keepsmith-downloads-development.s3.amazonaws.com/releases/latest/THIRD_PARTY_NOTICES.txt"
+}
+
 variable "signing_public_key_b64" {
   type        = string
   description = "Base64-encoded armored GPG public key used to verify the agent binary"
