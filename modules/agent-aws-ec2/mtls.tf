@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+
 # This mTLS CA and client certificate authenticate the agent node to Keepsmith
 # services. Owned by this module rather than the calling stack config, since
 # it's identical for every agent node regardless of stack type.

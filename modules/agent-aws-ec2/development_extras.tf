@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+
 # Development extras are only used by development builds.
 variable "api_ca_cert_pem" {
   type        = string

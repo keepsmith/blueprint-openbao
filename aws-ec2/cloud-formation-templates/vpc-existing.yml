@@ -1,3 +1,6 @@
+# SPDX-License-Identifier: MPL-2.0
+# License: https://mozilla.org/MPL/2.0/
+
 # This CloudFormation template is deployed and owned entirely by the customer.
 # It grants initial IAM permissions to allow Keepsmith to operate in your AWS
 # account, provisions the persistent AWS resources that survive the

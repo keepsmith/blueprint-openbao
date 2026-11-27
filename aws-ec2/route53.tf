@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+
 resource "aws_route53_record" "openbao" {
   zone_id = data.aws_cloudformation_stack.openbao.outputs["OpenBaoHostedZoneId"]
   name    = local.openbao_internal_fqdn

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+
 locals {
   node_exporter_server_name = "keepsmith-node-exporter-server-${var.stack_id}"
 }

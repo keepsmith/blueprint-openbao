@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+
 # OpenBao nodectl and node_exporter use this public CA certificate to authenticate the
 # existing per-stack Keepsmith agent client identity. The corresponding CA
 # private key remains only in OpenTofu state.

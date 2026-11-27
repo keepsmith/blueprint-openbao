@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+
 variable "stack_id" {
   type        = string
   description = "The stack ID"

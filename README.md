@@ -18,7 +18,7 @@ See [Security](https://www.keepsmith.io/security).
 
 ## License
 
-TODO
+Keepsmith's source and templates in this repository are licensed under the [Mozilla Public License 2.0](LICENSE) (`MPL-2.0`).
 
 ## Contact
 

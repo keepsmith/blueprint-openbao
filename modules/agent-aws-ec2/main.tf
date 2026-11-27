@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+
 # The agent node's instance role, profile, permissions boundary and security
 # group are defined in the customer's CloudFormation stack, not here: it runs
 # Keepsmith-controlled code, so keeping the control plane unable to create or

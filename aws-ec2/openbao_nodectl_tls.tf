@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+
 locals {
   openbao_nodectl_server_name = "keepsmith-openbao-nodectl-server-${var.stack_id}"
 }

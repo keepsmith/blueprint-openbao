@@ -2,6 +2,7 @@
 # shellcheck disable=SC2154 # usage_* variables are injected by mise
 #MISE description="Trigger a CF template publish for an environment on its associated branch."
 #USAGE arg "env" help="Environment to publish for: production, staging, or development"
+# SPDX-License-Identifier: MPL-2.0
 
 set -euo pipefail
 

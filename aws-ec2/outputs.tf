@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: MPL-2.0
+
 output "openbao_dns_name" {
   description = "Internal DNS name of the OpenBao cluster"
   value       = local.openbao_internal_fqdn

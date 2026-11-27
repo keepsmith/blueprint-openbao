@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 
 # The NAT gateway is deliberately managed by Tofu at deploy time to reduce cost impact. It is only created when the
 # CloudFormation stack provisioned the network. Customer-provided networks are expected to supply their own egress.
