@@ -66,9 +66,14 @@ for file in "${TEMPLATES[@]}"; do
   filename="$(basename "$file")"
 
   if [ "$FORCE" != "1" ] && [ -n "$PARENT_SHA" ]; then
-    if ! git diff --name-only "$PARENT_SHA" HEAD -- "$file" | grep -q .; then
+    if git diff --quiet "$PARENT_SHA" HEAD -- "$file"; then
       echo "  → $filename: no change, skipping"
       continue
+    else
+      diff_status=$? # should be 1
+      if [ "$diff_status" -ne 1 ]; then
+        exit "$diff_status"
+      fi
     fi
   fi
 
