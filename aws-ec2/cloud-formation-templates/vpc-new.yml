@@ -233,6 +233,14 @@ Resources:
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
+              - Sid: S3CheckOpenBaoInitializationClaim
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt RuntimeBucket.Arn
+                Condition:
+                  StringEquals:
+                    "s3:prefix": "openbao/bootstrap/claim.json"
+
               - Sid: ReadOpenBaoPublicCA
                 Effect: Allow
                 Action: ssm:GetParameter
@@ -762,9 +770,12 @@ Resources:
               - !Sub "arn:aws:s3:::keepsmith-state-${StackId}-*"
               - !Sub "arn:aws:s3:::keepsmith-state-${StackId}-*/*"
 
+          - Sid: S3ReadOpenBaoClusterID
+            Effect: Allow
+            Action: s3:GetObject
+            Resource: !Sub "${RuntimeBucket.Arn}/openbao/bootstrap/cluster-id"
+
           # S3 - empty and delete the runtime bucket during uninstall.
-          #
-          # Reading and writing objects is not granted.
           - Sid: S3DrainRuntimeBucket
             Effect: Allow
             Action:
@@ -1526,6 +1537,30 @@ Resources:
                 Effect: Allow
                 Action: ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"]
                 Resource: !Sub "${RuntimeBucket.Arn}/leases/*"
+
+              - Sid: S3ReadOpenBaoInitializationClaim
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "${RuntimeBucket.Arn}/openbao/bootstrap/claim.json"
+              - Sid: S3CreateOpenBaoInitializationClaim
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "${RuntimeBucket.Arn}/openbao/bootstrap/claim.json"
+                Condition:
+                  StringEquals:
+                    "s3:if-none-match": "*"
+
+              - Sid: S3ReadOpenBaoClusterID
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "${RuntimeBucket.Arn}/openbao/bootstrap/cluster-id"
+              - Sid: S3CreateOpenBaoClusterID
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "${RuntimeBucket.Arn}/openbao/bootstrap/cluster-id"
+                Condition:
+                  StringEquals:
+                    "s3:if-none-match": "*"
 
               # Allow OpenBao nodes to write the root token to Secrets Manager. Write-only, reading is not permitted.
               - Sid: ManageRootCredentialsSecret
