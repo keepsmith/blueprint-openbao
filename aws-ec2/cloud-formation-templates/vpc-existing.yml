@@ -1497,7 +1497,6 @@ Resources:
                 Action:
                   - secretsmanager:CreateSecret
                   - secretsmanager:DescribeSecret
-                  - secretsmanager:PutSecretValue
                   - secretsmanager:UpdateSecretVersionStage
                 Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:*:secret:${OpenBaoRootCredentialsSecretName}*"
 
