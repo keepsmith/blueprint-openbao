@@ -241,6 +241,11 @@ Resources:
                   StringEquals:
                     "s3:prefix": "openbao/bootstrap/claim.json"
 
+              - Sid: S3ReadOpenBaoClusterID
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub "${RuntimeBucket.Arn}/openbao/bootstrap/cluster-id"
+
               - Sid: ReadOpenBaoPublicCA
                 Effect: Allow
                 Action: ssm:GetParameter
@@ -770,11 +775,6 @@ Resources:
               - !Sub "arn:aws:s3:::keepsmith-state-${StackId}-*"
               - !Sub "arn:aws:s3:::keepsmith-state-${StackId}-*/*"
 
-          - Sid: S3ReadOpenBaoClusterID
-            Effect: Allow
-            Action: s3:GetObject
-            Resource: !Sub "${RuntimeBucket.Arn}/openbao/bootstrap/cluster-id"
-
           # S3 - empty and delete the runtime bucket during uninstall.
           - Sid: S3DrainRuntimeBucket
             Effect: Allow
@@ -1053,7 +1053,6 @@ Resources:
               - s3:AbortMultipartUpload
               - s3:DeleteObject
               - s3:DeleteObjectVersion
-              - s3:GetObject
               - s3:GetObjectVersion
               - s3:ListBucketMultipartUploads
               - s3:ListMultipartUploadParts
@@ -1067,6 +1066,26 @@ Resources:
                   - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-agent-${StackId}"
                   - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-openbao-instance-role-${StackId}"
                   - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-deploy-${StackId}"
+          - Sid: DenyObjectReadsExceptStackRoles
+            Effect: Deny
+            Principal: "*"
+            Action: s3:GetObject
+            Resource: !Sub "${RuntimeBucket.Arn}/*"
+            Condition:
+              StringNotEquals:
+                aws:PrincipalArn:
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-agent-${StackId}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-openbao-instance-role-${StackId}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-deploy-${StackId}"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-core-${StackId}"
+          - Sid: DenyCoreReadsExceptOpenBaoClusterID
+            Effect: Deny
+            Principal: "*"
+            Action: s3:GetObject
+            NotResource: !Sub "${RuntimeBucket.Arn}/openbao/bootstrap/cluster-id"
+            Condition:
+              StringEquals:
+                aws:PrincipalArn: !Sub "arn:aws:iam::${AWS::AccountId}:role/keepsmith-stack-core-${StackId}"
 
   SnapshotsBucket:
     Type: AWS::S3::Bucket
