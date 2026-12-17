@@ -1581,13 +1581,11 @@ Resources:
                   StringEquals:
                     "s3:if-none-match": "*"
 
-              # Allow OpenBao nodes to write the root token to Secrets Manager. Write-only, reading is not permitted.
+              # Allow bootstrap to create the OpenBao root credentials secret.
               - Sid: ManageRootCredentialsSecret
                 Effect: Allow
                 Action:
                   - secretsmanager:CreateSecret
-                  - secretsmanager:DescribeSecret
-                  - secretsmanager:UpdateSecretVersionStage
                 Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:*:secret:${OpenBaoRootCredentialsSecretName}*"
 
               # Allow OpenBao nodes to read and write their own CA secret, for sharing across the cluster.
@@ -1810,14 +1808,6 @@ Resources:
             Action: ["ssm:GetParameter"]
             Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/keepsmith/stacks/${StackId}/openbao/ca-cert"
 
-          # BoundaryRootCredentialsMetadata is marked for deprecation, and will be removed.
-          - Sid: BoundaryRootCredentialsMetadata
-            Effect: Allow
-            Action:
-              - secretsmanager:DescribeSecret
-            Resource:
-              - !Sub "arn:aws:secretsmanager:*:${AWS::AccountId}:secret:${OpenBaoRootCredentialsSecretName}*"
-
   # The agent node's instance role. Runs the Keepsmith agent, which is Keepsmith-controlled code. The control plane
   # holds only iam:PassRole on it (see PolicyIAM) to ensure it cannot escalate its privileges.
   AgentInstanceRole:
@@ -1865,15 +1855,6 @@ Resources:
                 Effect: Allow
                 Action: ["ssm:GetParameter"]
                 Resource: !Sub "arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/keepsmith/stacks/${StackId}/openbao/ca-cert"
-
-              # Metadata only. The agent node reads the current version ID of the root credentials secret to stamp
-              # snapshot registrations; the token and recovery keys inside are the customer's and are never readable by
-              # this role.
-              - Sid: RootCredentialsMetadata
-                Effect: Allow
-                Action: ["secretsmanager:DescribeSecret"]
-                Resource:
-                  - !Sub "arn:aws:secretsmanager:*:${AWS::AccountId}:secret:${OpenBaoRootCredentialsSecretName}*"
       Tags:
         - { Key: ManagedBy, Value: keepsmith }
         - { Key: "keepsmith:stack", Value: !Ref StackId }

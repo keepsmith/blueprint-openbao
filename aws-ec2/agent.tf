@@ -43,6 +43,5 @@ module "agent" {
     KEEPSMITH_OPENBAO_NODE_EXPORTER_SERVER_NAME         = local.node_exporter_server_name
     KEEPSMITH_AWS_SNAPSHOTS_BUCKET_NAME                 = data.aws_cloudformation_stack.openbao.outputs["SnapshotsBucketName"]
     KEEPSMITH_AWS_AUDIT_LOGS_BUCKET_NAME                = data.aws_cloudformation_stack.openbao.outputs["AuditLogsBucketName"]
-    KEEPSMITH_AWS_ROOT_CREDENTIALS_SECRET_NAME          = data.aws_cloudformation_stack.openbao.parameters["OpenBaoRootCredentialsSecretName"]
   }
 }
