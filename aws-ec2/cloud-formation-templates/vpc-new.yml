@@ -36,7 +36,8 @@ Metadata:
           - OpenBaoLogVolumeSize
           - OpenBaoDataVolumeSize
           - OpenBaoDeleteDataVolumesOnTermination
-          - OpenBaoRootCredentialsSecretName
+          - OpenBaoRootTokenSecretName
+          - OpenBaoRecoverySharesSecretName
           - OpenBaoDnsZone
           - OpenBaoDnsName
           - OpenBaoLogLevel
@@ -128,9 +129,13 @@ Parameters:
     AllowedValues: ["true", "false"]
     Description: "Whether data volumes are deleted on instance termination. Do not edit."
 
-  OpenBaoRootCredentialsSecretName:
+  OpenBaoRootTokenSecretName:
     Type: String
-    Description: "Name of the Secrets Manager secret in which to store the root and recovery tokens. The secret can only be read by the customer. Keepsmith only writes to it. Do not edit."
+    Description: "Name of the Secrets Manager secret containing the initial root token. Do not edit."
+
+  OpenBaoRecoverySharesSecretName:
+    Type: String
+    Description: "Name of the Secrets Manager secret containing the recovery shares. Do not edit."
 
   OpenBaoDnsZone:
     Type: String
@@ -1581,12 +1586,14 @@ Resources:
                   StringEquals:
                     "s3:if-none-match": "*"
 
-              # Allow bootstrap to create the OpenBao root credentials secret.
-              - Sid: ManageRootCredentialsSecret
+              # Allow bootstrap to create the root token and recovery shares secrets.
+              - Sid: CreateRootCredentialsSecrets
                 Effect: Allow
                 Action:
                   - secretsmanager:CreateSecret
-                Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:*:secret:${OpenBaoRootCredentialsSecretName}*"
+                Resource:
+                  - !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${OpenBaoRootTokenSecretName}-??????"
+                  - !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${OpenBaoRecoverySharesSecretName}-??????"
 
               # Allow OpenBao nodes to read and write their own CA secret, for sharing across the cluster.
               - Sid: ManageOpenBaoCASecret
@@ -1707,7 +1714,8 @@ Resources:
               export OPENBAO_RAFT_AUTOPILOT_MIN_QUORUM="${OpenBaoRaftAutopilotMinQuorum}"
               export OPENBAO_RECOVERY_SHARES="${OpenBaoRecoveryShares}"
               export OPENBAO_RECOVERY_THRESHOLD="${OpenBaoRecoveryThreshold}"
-              export OPENBAO_ROOT_CREDENTIALS_SECRET_NAME="${OpenBaoRootCredentialsSecretName}"
+              export OPENBAO_ROOT_TOKEN_SECRET_NAME="${OpenBaoRootTokenSecretName}"
+              export OPENBAO_RECOVERY_SHARES_SECRET_NAME="${OpenBaoRecoverySharesSecretName}"
               export RUNTIME_BUCKET_NAME="${RuntimeBucketName}"
               export STACK_ID="${StackId}"
               KEEPSMITH_BOOTSTRAP_OPENBAO_ENV
