@@ -306,6 +306,14 @@ Resources:
                   ForAnyValue:StringEquals:
                     aws:CalledVia: cloudformation.amazonaws.com
 
+              - Sid: ReadSealKeyForChangeSetPreview
+                Effect: Allow
+                Action: kms:DescribeKey
+                Resource: !If [RetainKmsKeyEnabled, !GetAtt OpenBaoSealKey.Arn, !GetAtt OpenBaoSealKeyEphemeral.Arn]
+                Condition:
+                  ForAnyValue:StringEquals:
+                    aws:CalledVia: cloudformation.amazonaws.com
+
               # Update the permissions CF stack.
               - Sid: CloudFormation
                 Effect: Allow
