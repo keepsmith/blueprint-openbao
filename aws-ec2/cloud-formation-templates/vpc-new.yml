@@ -286,6 +286,16 @@ Resources:
                   StringEquals:
                     aws:RequestedRegion: !Ref AWS::Region
 
+              - Sid: ReadLaunchTemplatesForChangeSetPreview
+                Effect: Allow
+                Action: ec2:DescribeLaunchTemplates
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    aws:RequestedRegion: !Ref AWS::Region
+                  ForAnyValue:StringEquals:
+                    aws:CalledVia: cloudformation.amazonaws.com
+
               # Update the permissions CF stack.
               - Sid: CloudFormation
                 Effect: Allow
