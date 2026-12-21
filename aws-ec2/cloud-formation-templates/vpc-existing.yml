@@ -314,6 +314,14 @@ Resources:
                   ForAnyValue:StringEquals:
                     aws:CalledVia: cloudformation.amazonaws.com
 
+              - Sid: ReadInstanceProfileForChangeSetPreview
+                Effect: Allow
+                Action: iam:GetInstanceProfile
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:instance-profile/keepsmith-openbao-instance-profile-${StackId}"
+                Condition:
+                  ForAnyValue:StringEquals:
+                    aws:CalledVia: cloudformation.amazonaws.com
+
               # Update the permissions CF stack.
               - Sid: CloudFormation
                 Effect: Allow
