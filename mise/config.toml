@@ -4,3 +4,9 @@
 opentofu = "1.11.4"
 cfn-lint = "latest"
 shellcheck = "latest"
+"aqua:zizmorcore/zizmor" = "1.33.1"
+
+[tasks.lint_ci_configurations]
+description = "Lint CI configurations"
+dir = "{{config_root}}"
+run = "mise exec aqua:zizmorcore/zizmor -- zizmor --offline --strict-collection ."

@@ -21,6 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca # v4.3.0
@@ -28,7 +29,7 @@ jobs:
       - name: Resolve environment
         id: env
         run: |
-          case "${{ github.ref_name }}" in
+          case "$GITHUB_REF_NAME" in
             main)
               echo "env=PRODUCTION" >> "$GITHUB_OUTPUT"
               echo "bucket=keepsmith-cf-templates" >> "$GITHUB_OUTPUT"
@@ -41,6 +42,10 @@ jobs:
               echo "env=DEVELOPMENT" >> "$GITHUB_OUTPUT"
               echo "bucket=keepsmith-cf-templates-development" >> "$GITHUB_OUTPUT"
               ;;
+            *)
+              echo "Unsupported publish ref" >&2
+              exit 1
+              ;;
           esac
 
       - name: cfn-lint
@@ -49,10 +54,28 @@ jobs:
       - name: shellcheck
         run: shellcheck scripts/*.sh mise/tasks/*.sh
 
-      - uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+      - name: Configure AWS credentials (production)
+        if: steps.env.outputs.env == 'PRODUCTION'
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
-          aws-access-key-id: ${{ secrets[format('CF_TEMPLATE_PUBLISHER_AWS_ACCESS_KEY_ID_{0}', steps.env.outputs.env)] }}
-          aws-secret-access-key: ${{ secrets[format('CF_TEMPLATE_PUBLISHER_AWS_SECRET_ACCESS_KEY_{0}', steps.env.outputs.env)] }}
+          aws-access-key-id: ${{ secrets.CF_TEMPLATE_PUBLISHER_AWS_ACCESS_KEY_ID_PRODUCTION }}
+          aws-secret-access-key: ${{ secrets.CF_TEMPLATE_PUBLISHER_AWS_SECRET_ACCESS_KEY_PRODUCTION }}
+          aws-region: eu-central-1
+
+      - name: Configure AWS credentials (staging)
+        if: steps.env.outputs.env == 'STAGING'
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          aws-access-key-id: ${{ secrets.CF_TEMPLATE_PUBLISHER_AWS_ACCESS_KEY_ID_STAGING }}
+          aws-secret-access-key: ${{ secrets.CF_TEMPLATE_PUBLISHER_AWS_SECRET_ACCESS_KEY_STAGING }}
+          aws-region: eu-central-1
+
+      - name: Configure AWS credentials (development)
+        if: steps.env.outputs.env == 'DEVELOPMENT'
+        uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
+        with:
+          aws-access-key-id: ${{ secrets.CF_TEMPLATE_PUBLISHER_AWS_ACCESS_KEY_ID_DEVELOPMENT }}
+          aws-secret-access-key: ${{ secrets.CF_TEMPLATE_PUBLISHER_AWS_SECRET_ACCESS_KEY_DEVELOPMENT }}
           aws-region: eu-central-1
 
       - name: Publish changed templates
